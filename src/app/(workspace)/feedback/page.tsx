@@ -9,7 +9,7 @@ export const generateMetadata = localizedTitle('Feedback', 'الاستبيانا
 
 export default async function Feedback() {
   const [user, locale] = await Promise.all([getUser(), getLocale()]);
-  const surveys = user?.role === 'employee' ? employeeSurveys(user.id) : [];
+  const surveys = user?.role === 'employee' ? await employeeSurveys(user.id) : [];
 
   return (
     <div className="screen">

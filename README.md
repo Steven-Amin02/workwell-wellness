@@ -51,7 +51,13 @@ Route entry points compose UI from feature modules. Server actions validate inpu
 4. Open the campaign after six weeks of preparation. The schedule provides four themed weeks and a seven-day closeout period. Use the optional baseline survey before launch and the follow-up survey during closeout. The demo account can exercise both survey forms at any time.
 5. Confirm event attendance in Campaign management. Coordinators and analysts can print a report, download CSV, and archive a version when the closeout survey window has closed. Reported survey scores are aggregated and small groups are suppressed outside demo mode.
 
-The default SQLite database lives at `.workwell/workwell.sqlite` and is ignored by Git. For a hosted installation, use a Node.js server with a persistent volume for `WELLNESS_DB_PATH`, enable secure session cookies behind HTTPS, and leave demo mode disabled. Live sessions use organizer-supplied links. Hydration reminders run on the open tracker page. Survey dates use the campaign timezone, while event times and personal activity history use the participant timezone.
+The default SQLite database lives at `.workwell/workwell.sqlite` and is ignored by Git. For a self-hosted Node.js installation, use a persistent volume for `WELLNESS_DB_PATH`, enable secure session cookies behind HTTPS, and leave demo mode disabled. Live sessions use organizer-supplied links. Hydration reminders run on the open tracker page. Survey dates use the campaign timezone, while event times and personal activity history use the participant timezone.
+
+### Vercel hosting
+
+Connect a Turso Cloud SQLite database to the Vercel project's production environment. The Marketplace integration supplies `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`. The app initializes its schema on first use and uses secure cookies on Vercel. Local development continues to use the SQLite file unless the Turso variables are set.
+
+Set `WELLNESS_ADMIN_EMAIL` and either `WELLNESS_ADMIN_PASSWORD` or `WELLNESS_ADMIN_INVITE_HASH` before the first coordinator signs in. For the invitation option, privately give the coordinator the original 48-character hexadecimal code so they can enter it under **Join with an invitation** and set their own password.
 
 Employees can open **Events → Reserve a spot** and optionally provide a preferred time and fitness level. The published session time stays fixed. Coordinators and planners can see these selections in the event roster.
 

@@ -31,7 +31,7 @@ function credentials(password: string) {
   return { salt, hash: scryptSync(password, salt, 64).toString('hex') };
 }
 
-function initializeAccounts() {
+async function initializeAccounts() {
   const insertUser = db.prepare(`INSERT OR IGNORE INTO users
     (id, name, email, role, password_salt, password_hash, created_at)
     VALUES (?, ?, ?, ?, ?, ?, ?)`);
@@ -42,25 +42,38 @@ function initializeAccounts() {
     for (const role of roles) {
       const id = 'demo-' + role;
       const email = id + '@workwell.example';
-      insertUser.run(id, demoAccounts[role], email, role, null, null, now);
-      insertInvitation.run(email, role, digest(id), now, now);
+      await insertUser.run(id, demoAccounts[role], email, role, null, null, now);
+      await insertInvitation.run(email, role, digest(id), now, now);
     }
   }
+
   const email = process.env.WELLNESS_ADMIN_EMAIL?.trim().toLowerCase();
   const password = process.env.WELLNESS_ADMIN_PASSWORD;
-  if (email && password && password.length >= 12
-      && !db.prepare('SELECT 1 FROM users WHERE email = ?').get(email)) {
+  const inviteHash = process.env.WELLNESS_ADMIN_INVITE_HASH?.trim();
+  if (!email || await db.prepare('SELECT 1 FROM users WHERE email = ?').get(email)) return;
+
+  if (password && password.length >= 12) {
     const { salt, hash } = credentials(password);
-    insertUser.run(randomUUID(), 'Wellness Coordinator', email, 'coordinator', salt, hash, now);
+    await insertUser.run(randomUUID(), 'Wellness Coordinator', email, 'coordinator', salt, hash, now);
+  } else if (inviteHash && /^[a-f0-9]{64}$/.test(inviteHash)) {
+    await db.prepare(`INSERT OR IGNORE INTO invitations (email, role, token_hash, created_at)
+      VALUES (?, 'coordinator', ?, ?)`).run(email, inviteHash, now);
   }
 }
 
-initializeAccounts();
+let accountsReady: Promise<void> | undefined;
+
+function ensureAccounts() {
+  return accountsReady ??= initializeAccounts().catch(error => {
+    accountsReady = undefined;
+    throw error;
+  });
+}
 
 export async function getUser(): Promise<User | null> {
   const token = (await cookies()).get(cookieName)?.value;
   if (!token || !/^[a-f0-9]{64}$/.test(token)) return null;
-  const user = db.prepare(`SELECT ${userFields} FROM sessions s
+  const user = await db.prepare(`SELECT ${userFields} FROM sessions s
     JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?`)
     .get(digest(token), new Date().toISOString()) as User | undefined;
   if (user?.id.startsWith('demo-') && !demoEnabled) return null;
@@ -80,7 +93,8 @@ export async function requireRole(...allowed: Role[]) {
 }
 
 export async function findPasswordUser(email: string, password: string) {
-  const user = db.prepare(`SELECT ${userFields}, u.password_salt, u.password_hash
+  await ensureAccounts();
+  const user = await db.prepare(`SELECT ${userFields}, u.password_salt, u.password_hash
     FROM users u WHERE u.email = ?`).get(email) as PasswordUser | undefined;
   const candidate = scryptSync(password, user?.password_salt ?? 'workwell-missing-user', 64);
   return user?.password_hash && timingSafeEqual(candidate, Buffer.from(user.password_hash, 'hex'))
@@ -93,15 +107,16 @@ export function getDemoId(role: string) {
 }
 
 export async function startSession(userId: string) {
+  await ensureAccounts();
   const token = randomBytes(32).toString('hex');
   const now = new Date();
   const expires = new Date(now.getTime() + sessionAge * 1000);
-  db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(now.toISOString());
-  db.prepare('INSERT INTO sessions VALUES (?, ?, ?)').run(digest(token), userId, expires.toISOString());
+  await db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(now.toISOString());
+  await db.prepare('INSERT INTO sessions VALUES (?, ?, ?)').run(digest(token), userId, expires.toISOString());
   (await cookies()).set(cookieName, token, {
     httpOnly: true,
     sameSite: 'lax',
-    secure: process.env.WELLNESS_SECURE_COOKIES === '1',
+    secure: process.env.WELLNESS_SECURE_COOKIES === '1' || process.env.VERCEL === '1',
     path: '/',
     expires,
   });
@@ -110,34 +125,37 @@ export async function startSession(userId: string) {
 export async function endSession() {
   const jar = await cookies();
   const token = jar.get(cookieName)?.value;
-  if (token) db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(digest(token));
+  if (token) await db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(digest(token));
   jar.delete(cookieName);
 }
 
-export function createInvitation(email: string, role: Role) {
+export async function createInvitation(email: string, role: Role) {
   const token = randomBytes(24).toString('hex');
-  const existing = db.prepare('SELECT 1 FROM users WHERE email = ?').get(email);
-  if (existing) return null;
-  db.prepare(`INSERT INTO invitations (email, role, token_hash, created_at) VALUES (?, ?, ?, ?)
-    ON CONFLICT(email) DO UPDATE SET role = excluded.role, token_hash = excluded.token_hash,
-    created_at = excluded.created_at WHERE invitations.accepted_at IS NULL`)
-    .run(email, role, digest(token), new Date().toISOString());
-  return token;
+  return transaction(async () => {
+    const existing = await db.prepare('SELECT 1 FROM users WHERE email = ?').get(email);
+    if (existing) return null;
+    const created = await db.prepare(`INSERT INTO invitations (email, role, token_hash, created_at) VALUES (?, ?, ?, ?)
+      ON CONFLICT(email) DO UPDATE SET role = excluded.role, token_hash = excluded.token_hash,
+      created_at = excluded.created_at WHERE invitations.accepted_at IS NULL`)
+      .run(email, role, digest(token), new Date().toISOString());
+    return created.changes ? token : null;
+  });
 }
 
-export function acceptInvitation(token: string, name: string, password: string) {
+export async function acceptInvitation(token: string, name: string, password: string) {
+  await ensureAccounts();
   const tokenHash = digest(token);
-  const invitation = db.prepare('SELECT email, role FROM invitations WHERE token_hash = ? AND accepted_at IS NULL')
+  const invitation = await db.prepare('SELECT email, role FROM invitations WHERE token_hash = ? AND accepted_at IS NULL')
     .get(tokenHash) as { email: string; role: Role } | undefined;
   if (!invitation) return null;
   const { salt, hash } = credentials(password);
-  return transaction(() => {
+  return transaction(async () => {
     const now = new Date().toISOString();
-    const accepted = db.prepare('UPDATE invitations SET accepted_at = ? WHERE token_hash = ? AND accepted_at IS NULL')
+    const accepted = await db.prepare('UPDATE invitations SET accepted_at = ? WHERE token_hash = ? AND accepted_at IS NULL')
       .run(now, tokenHash);
     if (!accepted.changes) return null;
     const id = randomUUID();
-    db.prepare(`INSERT INTO users (id, name, email, role, password_salt, password_hash, created_at)
+    await db.prepare(`INSERT INTO users (id, name, email, role, password_salt, password_hash, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?)`).run(id, name, invitation.email, invitation.role, salt, hash, now);
     return id;
   });

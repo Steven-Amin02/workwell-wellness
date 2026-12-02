@@ -53,69 +53,6 @@ type EventGuest = EventRegistration & {
   attended_at: string | null;
 };
 
-db.exec(`
-  CREATE TABLE IF NOT EXISTS campaign_settings (
-    key TEXT PRIMARY KEY,
-    value TEXT NOT NULL
-  );
-  CREATE TABLE IF NOT EXISTS campaign_checkins (
-    campaign_key TEXT NOT NULL,
-    user_id TEXT NOT NULL,
-    week_number INTEGER NOT NULL CHECK (week_number BETWEEN 1 AND 4),
-    local_date TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    PRIMARY KEY (campaign_key, user_id, local_date),
-    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-  );
-  CREATE INDEX IF NOT EXISTS campaign_checkins_by_week
-    ON campaign_checkins (campaign_key, week_number, user_id);
-  CREATE TABLE IF NOT EXISTS campaign_weekly_plans (
-    campaign_key TEXT NOT NULL,
-    user_id TEXT NOT NULL,
-    week_number INTEGER NOT NULL CHECK (week_number BETWEEN 1 AND 4),
-    activity TEXT NOT NULL,
-    cue TEXT,
-    PRIMARY KEY (campaign_key, user_id, week_number),
-    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-  );
-  CREATE TABLE IF NOT EXISTS campaign_event_settings (
-    campaign_key TEXT NOT NULL,
-    event_id TEXT NOT NULL,
-    join_url TEXT,
-    host_name TEXT,
-    PRIMARY KEY (campaign_key, event_id)
-  );
-  CREATE TABLE IF NOT EXISTS campaign_event_rsvps (
-    campaign_key TEXT NOT NULL,
-    event_id TEXT NOT NULL,
-    user_id TEXT NOT NULL,
-    rsvp_at TEXT NOT NULL,
-    attended_at TEXT,
-    PRIMARY KEY (campaign_key, event_id, user_id),
-    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-  );
-  CREATE TABLE IF NOT EXISTS campaign_registration_details (
-    campaign_key TEXT NOT NULL,
-    event_id TEXT NOT NULL,
-    user_id TEXT NOT NULL,
-    preferred_time TEXT NOT NULL,
-    preferred_time_zone TEXT,
-    fitness_level TEXT NOT NULL,
-    PRIMARY KEY (campaign_key, event_id, user_id),
-    FOREIGN KEY (campaign_key, event_id, user_id)
-      REFERENCES campaign_event_rsvps(campaign_key, event_id, user_id) ON DELETE CASCADE
-  );
-  CREATE TABLE IF NOT EXISTS campaign_instructor_bookings (
-    campaign_key TEXT NOT NULL,
-    event_id TEXT NOT NULL,
-    contact_id TEXT NOT NULL,
-    booking_status TEXT NOT NULL CHECK (booking_status IN ('not-contacted', 'contacted', 'confirmed')),
-    PRIMARY KEY (campaign_key, event_id),
-    FOREIGN KEY (campaign_key, event_id)
-      REFERENCES campaign_event_settings(campaign_key, event_id) ON DELETE CASCADE
-  );
-`);
-
 function zonedParts(date: Date, timeZone: string) {
   return Object.fromEntries(
     new Intl.DateTimeFormat("en-CA", {
@@ -142,17 +79,17 @@ function addDays(date: string, days: number) {
   return new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_IN_MS).toISOString().slice(0, 10);
 }
 
-function getDefaultStartDate(now: Date, timeZone: string) {
+async function getDefaultStartDate(now: Date, timeZone: string) {
   const settingKey = `demo-start:${timeZone}`;
   const readStart = db.prepare("SELECT value FROM campaign_settings WHERE key = ?");
-  const existing = readStart.get(settingKey) as { value: string } | undefined;
+  const existing = await readStart.get(settingKey) as { value: string } | undefined;
   if (existing) return existing.value;
 
   const today = localDate(now, timeZone);
   const weekday = new Date(`${today}T00:00:00Z`).getUTCDay();
   const monday = addDays(today, -((weekday + 6) % 7));
-  db.prepare("INSERT OR IGNORE INTO campaign_settings (key, value) VALUES (?, ?)").run(settingKey, monday);
-  const stored = readStart.get(settingKey) as { value: string };
+  await db.prepare("INSERT OR IGNORE INTO campaign_settings (key, value) VALUES (?, ?)").run(settingKey, monday);
+  const stored = await readStart.get(settingKey) as { value: string };
   return stored.value;
 }
 
@@ -166,10 +103,10 @@ function configuredStartKey(timeZone: string) {
   return `configured-start:${timeZone}`;
 }
 
-function getConfig(now: Date): CampaignConfig {
+async function getConfig(now: Date): Promise<CampaignConfig> {
   const timeZone = process.env.WELLNESS_CAMPAIGN_TIME_ZONE?.trim() || DEFAULT_CAMPAIGN_TIME_ZONE;
-  const stored = db.prepare("SELECT value FROM campaign_settings WHERE key = ?").get(configuredStartKey(timeZone)) as { value: string } | undefined;
-  const startDate = process.env.WELLNESS_CAMPAIGN_START?.trim() || stored?.value || getDefaultStartDate(now, timeZone);
+  const stored = await db.prepare("SELECT value FROM campaign_settings WHERE key = ?").get(configuredStartKey(timeZone)) as { value: string } | undefined;
+  const startDate = process.env.WELLNESS_CAMPAIGN_START?.trim() || stored?.value || await getDefaultStartDate(now, timeZone);
   if (!isCampaignDate(startDate)) {
     throw new Error("WELLNESS_CAMPAIGN_START must be a valid date in YYYY-MM-DD format.");
   }
@@ -180,23 +117,27 @@ export function getCampaignScope(now = new Date()) {
   return getConfig(now);
 }
 
-export function saveCampaignStartDate(startDate: string, now = new Date(), hasSurveyResponses = () => false) {
+export async function saveCampaignStartDate(
+  startDate: string,
+  now = new Date(),
+  hasSurveyResponses: () => boolean | Promise<boolean> = () => false
+) {
   if (!isCampaignDate(startDate)) return "invalid-date";
   if (process.env.WELLNESS_CAMPAIGN_START?.trim()) return "environment-date";
 
-  return transaction(() => {
-    const config = getConfig(now);
+  return transaction(async () => {
+    const config = await getConfig(now);
     if (config.startDate === startDate) return "campaign-date";
 
-    const activity = db.prepare(`
+    const activity = await db.prepare(`
       SELECT 1 FROM campaign_checkins WHERE campaign_key = ?
       UNION ALL SELECT 1 FROM campaign_event_rsvps WHERE campaign_key = ?
       UNION ALL SELECT 1 FROM campaign_weekly_plans WHERE campaign_key = ?
       LIMIT 1
     `).get(config.key, config.key, config.key);
-    if (getDayIndex(now, config) < TOTAL_DAYS + 6 && (activity || hasSurveyResponses())) return "campaign-locked";
+    if (getDayIndex(now, config) < TOTAL_DAYS + 6 && (activity || await hasSurveyResponses())) return "campaign-locked";
 
-    db.prepare(`
+    await db.prepare(`
       INSERT INTO campaign_settings (key, value) VALUES (?, ?)
       ON CONFLICT (key) DO UPDATE SET value = excluded.value
     `).run(configuredStartKey(config.timeZone), startDate);
@@ -225,8 +166,8 @@ function getEventStart(event: (typeof campaignEvents)[number], config: CampaignC
   return eventTimestamp(addDays(config.startDate, (event.week - 1) * 7 + event.dayOffset), event.localTime, config.timeZone);
 }
 
-function getEventSettings(campaignKey: string) {
-  return db.prepare(`
+async function getEventSettings(campaignKey: string) {
+  return await db.prepare(`
     SELECT s.event_id, s.join_url, s.host_name, b.contact_id, b.booking_status
     FROM campaign_event_settings s
     LEFT JOIN campaign_instructor_bookings b ON b.campaign_key = s.campaign_key AND b.event_id = s.event_id
@@ -234,13 +175,14 @@ function getEventSettings(campaignKey: string) {
   `).all(campaignKey) as EventSetting[];
 }
 
-function getEvents(config: CampaignConfig, now: Date, userId?: string, settings = getEventSettings(config.key)): WellnessEvent[] {
-  const reservations = userId ? db.prepare(`
+async function getEvents(config: CampaignConfig, now: Date, userId?: string, settings?: EventSetting[]): Promise<WellnessEvent[]> {
+  const eventSettings = settings ?? await getEventSettings(config.key);
+  const reservations = userId ? await db.prepare(`
     SELECT event_id, attended_at FROM campaign_event_rsvps WHERE campaign_key = ? AND user_id = ?
   `).all(config.key, userId) as { event_id: string; attended_at: string | null }[] : [];
 
   return campaignEvents.map(event => {
-    const setting = settings.find(row => row.event_id === event.id);
+    const setting = eventSettings.find(row => row.event_id === event.id);
     const reservation = reservations.find(row => row.event_id === event.id);
     const startsAt = getEventStart(event, config);
     const start = Date.parse(startsAt);
@@ -259,16 +201,16 @@ function getEvents(config: CampaignConfig, now: Date, userId?: string, settings 
   });
 }
 
-export function getCampaignOverview(userId?: string, now = new Date()) {
-  const config = getConfig(now);
+export async function getCampaignOverview(userId?: string, now = new Date()) {
+  const config = await getConfig(now);
   const dayIndex = getDayIndex(now, config);
   const state: CampaignState = dayIndex < 0 ? "upcoming" : dayIndex < TOTAL_DAYS ? "active" : "ended";
   const currentWeekNumber = state === "active" ? Math.floor(dayIndex / 7) + 1 : null;
   const today = localDate(now, config.timeZone);
-  const checkins = userId ? db.prepare(`
+  const checkins = userId ? await db.prepare(`
     SELECT week_number, local_date FROM campaign_checkins WHERE campaign_key = ? AND user_id = ?
   `).all(config.key, userId) as { week_number: number; local_date: string }[] : [];
-  const plans = userId ? db.prepare(`
+  const plans = userId ? await db.prepare(`
     SELECT week_number, activity, cue FROM campaign_weekly_plans WHERE campaign_key = ? AND user_id = ?
   `).all(config.key, userId) as { week_number: number; activity: string; cue: string | null }[] : [];
   const weeks = campaignWeeks.map((week): CampaignWeek => {
@@ -286,7 +228,7 @@ export function getCampaignOverview(userId?: string, now = new Date()) {
       status: dayIndex < weekStart ? "upcoming" : week.number === currentWeekNumber ? "active" : "past"
     };
   });
-  const events = getEvents(config, now, userId);
+  const events = await getEvents(config, now, userId);
 
   return {
     state,
@@ -306,15 +248,15 @@ export function getCampaignOverview(userId?: string, now = new Date()) {
 }
 
 export function saveWeeklyPlan(userId: string, weekNumber: number, activity: string, cue: string, now = new Date()) {
-  return transaction(() => {
-    const config = getConfig(now);
+  return transaction(async () => {
+    const config = await getConfig(now);
     const dayIndex = getDayIndex(now, config);
     if (dayIndex < 0 || dayIndex >= TOTAL_DAYS || weekNumber !== Math.floor(dayIndex / 7) + 1) return "plan-closed";
 
     const week = campaignWeeks[weekNumber - 1];
     if (!week.activities.some(option => option === activity) || cue.length > MAX_WEEKLY_CUE_LENGTH) return "plan-invalid";
 
-    db.prepare(`
+    await db.prepare(`
       INSERT INTO campaign_weekly_plans (campaign_key, user_id, week_number, activity, cue)
       VALUES (?, ?, ?, ?, ?)
       ON CONFLICT (campaign_key, user_id, week_number) DO UPDATE SET activity = excluded.activity, cue = excluded.cue
@@ -324,12 +266,12 @@ export function saveWeeklyPlan(userId: string, weekNumber: number, activity: str
 }
 
 export function recordCheckIn(userId: string, now = new Date()) {
-  return transaction(() => {
-    const config = getConfig(now);
+  return transaction(async () => {
+    const config = await getConfig(now);
     const dayIndex = getDayIndex(now, config);
     if (dayIndex < 0 || dayIndex >= TOTAL_DAYS) return "closed";
 
-    db.prepare(`
+    await db.prepare(`
       INSERT INTO campaign_checkins (campaign_key, user_id, week_number, local_date, created_at)
       VALUES (?, ?, ?, ?, ?)
       ON CONFLICT (campaign_key, user_id, local_date) DO NOTHING
@@ -339,19 +281,22 @@ export function recordCheckIn(userId: string, now = new Date()) {
 }
 
 function updateReservation(userId: string, eventId: string, reserve: boolean, now: Date, details?: EventRegistration) {
-  return transaction(() => {
-    const config = getConfig(now);
+  return transaction(async () => {
+    const config = await getConfig(now);
     const event = campaignEvents.find(item => item.id === eventId);
     if (!event || Date.parse(getEventStart(event, config)) <= now.getTime()) return "closed";
 
     if (!reserve) {
-      db.prepare(`
+      await db.prepare(`
+        DELETE FROM campaign_registration_details WHERE campaign_key = ? AND event_id = ? AND user_id = ?
+      `).run(config.key, eventId, userId);
+      await db.prepare(`
         DELETE FROM campaign_event_rsvps WHERE campaign_key = ? AND event_id = ? AND user_id = ?
       `).run(config.key, eventId, userId);
       return "saved";
     }
 
-    const inserted = db.prepare(`
+    const inserted = await db.prepare(`
       INSERT INTO campaign_event_rsvps (campaign_key, event_id, user_id, rsvp_at)
       VALUES (?, ?, ?, ?)
       ON CONFLICT (campaign_key, event_id, user_id) DO NOTHING
@@ -359,7 +304,7 @@ function updateReservation(userId: string, eventId: string, reserve: boolean, no
 
     if (!details) return "saved";
 
-    db.prepare(`
+    await db.prepare(`
       INSERT INTO campaign_registration_details (campaign_key, event_id, user_id, preferred_time, preferred_time_zone, fitness_level)
       VALUES (?, ?, ?, ?, ?, ?)
       ON CONFLICT (campaign_key, event_id, user_id) DO UPDATE SET
@@ -375,7 +320,7 @@ export function setReservation(userId: string, eventId: string, reserve: boolean
   return updateReservation(userId, eventId, reserve, now);
 }
 
-export function saveEventRegistration(userId: string, eventId: string, details: EventRegistration, now = new Date()) {
+export async function saveEventRegistration(userId: string, eventId: string, details: EventRegistration, now = new Date()) {
   if ((details.preferredTime && !registrationTimes.some(time => time === details.preferredTime))
     || (details.fitnessLevel && !fitnessLevels.some(level => level === details.fitnessLevel))
     || (details.preferredTime && !isTimeZone(details.preferredTimeZone ?? ""))) return "invalid";
@@ -386,20 +331,21 @@ export function saveEventRegistration(userId: string, eventId: string, details: 
   });
 }
 
-export function getEventRegistration(userId: string, eventId: string, now = new Date()): EventRegistration | null {
-  const details = db.prepare(`
+export async function getEventRegistration(userId: string, eventId: string, now = new Date()): Promise<EventRegistration | null> {
+  const config = await getConfig(now);
+  const details = await db.prepare(`
     SELECT preferred_time AS preferredTime, preferred_time_zone AS preferredTimeZone, fitness_level AS fitnessLevel
     FROM campaign_registration_details WHERE campaign_key = ? AND event_id = ? AND user_id = ?
-  `).get(getConfig(now).key, eventId, userId) as EventRegistration | undefined;
+  `).get(config.key, eventId, userId) as EventRegistration | undefined;
   return details ? { ...details } : null;
 }
 
-export function setEventAttendance(eventId: string, userId: string, attended: boolean, now = new Date()) {
-  const config = getConfig(now);
+export async function setEventAttendance(eventId: string, userId: string, attended: boolean, now = new Date()) {
+  const config = await getConfig(now);
   const event = campaignEvents.find(item => item.id === eventId);
   if (!event || Date.parse(getEventStart(event, config)) > now.getTime()) return "closed";
 
-  const result = db.prepare(`
+  const result = await db.prepare(`
     UPDATE campaign_event_rsvps
     SET attended_at = CASE WHEN ? IS NULL THEN NULL ELSE COALESCE(attended_at, ?) END
     WHERE campaign_key = ? AND event_id = ? AND user_id = ? AND (? OR user_id NOT LIKE 'demo-%')
@@ -407,7 +353,7 @@ export function setEventAttendance(eventId: string, userId: string, attended: bo
   return result.changes ? "saved" : "missing";
 }
 
-export function saveEventDetails(eventId: string, hostName: string, joinUrl: string, now = new Date(), booking?: OrganizerBooking) {
+export async function saveEventDetails(eventId: string, hostName: string, joinUrl: string, now = new Date(), booking?: OrganizerBooking) {
   if (!campaignEvents.some(event => event.id === eventId) || hostName.length > 100 || joinUrl.length > 2000) return "invalid";
   if (booking && (!isBookingStatus(booking.bookingStatus)
     || (booking.contactId ? !getBookingContact(booking.contactId) : booking.bookingStatus !== "not-contacted"))) return "invalid";
@@ -420,21 +366,21 @@ export function saveEventDetails(eventId: string, hostName: string, joinUrl: str
     }
   }
 
-  return transaction(() => {
-    const config = getConfig(now);
-    db.prepare(`
+  return transaction(async () => {
+    const config = await getConfig(now);
+    await db.prepare(`
       INSERT INTO campaign_event_settings (campaign_key, event_id, host_name, join_url)
       VALUES (?, ?, ?, ?)
       ON CONFLICT (campaign_key, event_id) DO UPDATE SET host_name = excluded.host_name, join_url = excluded.join_url
     `).run(config.key, eventId, hostName || null, joinUrl || null);
 
     if (booking?.contactId) {
-      db.prepare(`
+      await db.prepare(`
         INSERT INTO campaign_instructor_bookings (campaign_key, event_id, contact_id, booking_status) VALUES (?, ?, ?, ?)
         ON CONFLICT (campaign_key, event_id) DO UPDATE SET contact_id = excluded.contact_id, booking_status = excluded.booking_status
       `).run(config.key, eventId, booking.contactId, booking.bookingStatus);
     } else if (booking) {
-      db.prepare(`
+      await db.prepare(`
         DELETE FROM campaign_instructor_bookings WHERE campaign_key = ? AND event_id = ?
       `).run(config.key, eventId);
     }
@@ -442,10 +388,10 @@ export function saveEventDetails(eventId: string, hostName: string, joinUrl: str
   });
 }
 
-export function getManagedEvents(now = new Date()) {
-  const config = getConfig(now);
-  const settings = getEventSettings(config.key);
-  const guests = db.prepare(`
+export async function getManagedEvents(now = new Date()) {
+  const config = await getConfig(now);
+  const settings = await getEventSettings(config.key);
+  const guests = await db.prepare(`
     SELECT r.event_id, u.id, u.name, u.email, r.attended_at,
       COALESCE(d.preferred_time, '') AS preferredTime, d.preferred_time_zone AS preferredTimeZone,
       COALESCE(d.fitness_level, '') AS fitnessLevel
@@ -455,7 +401,8 @@ export function getManagedEvents(now = new Date()) {
     WHERE r.campaign_key = ? AND (? OR u.id NOT LIKE 'demo-%') ORDER BY u.name COLLATE NOCASE, u.email
   `).all(config.key, Number(demoEnabled)) as EventGuest[];
 
-  return getEvents(config, now, undefined, settings).map(event => {
+  const events = await getEvents(config, now, undefined, settings);
+  return events.map(event => {
     const setting = settings.find(row => row.event_id === event.id);
     return {
       ...event,
@@ -469,28 +416,28 @@ export function getManagedEvents(now = new Date()) {
   });
 }
 
-export function getCampaignReport(now = new Date()) {
-  const config = getConfig(now);
+export async function getCampaignReport(now = new Date()) {
+  const config = await getConfig(now);
   const { startDate, timeZone } = config;
   const endDate = addDays(startDate, TOTAL_DAYS - 1);
   const reportDueDate = addDays(endDate, 7);
   const includeDemo = Number(demoEnabled);
-  const roster = db.prepare(`
+  const roster = await db.prepare(`
     SELECT COUNT(*) AS count FROM (
       SELECT email FROM invitations WHERE role = 'employee'
       UNION SELECT email FROM users WHERE role = 'employee'
     ) WHERE ? OR email != 'demo-employee@workwell.example'
   `).get(includeDemo) as { count: number };
-  const engagement = db.prepare(`
+  const engagement = await db.prepare(`
     SELECT COUNT(*) AS count FROM (
       SELECT user_id FROM campaign_checkins WHERE campaign_key = ?
       UNION SELECT user_id FROM campaign_event_rsvps WHERE campaign_key = ? AND attended_at IS NOT NULL
     ) WHERE ? OR user_id NOT LIKE 'demo-%'
   `).get(config.key, config.key, includeDemo) as { count: number };
-  const challenge = db.prepare(`
+  const challenge = await db.prepare(`
     SELECT COUNT(DISTINCT user_id) AS count FROM campaign_checkins WHERE campaign_key = ? AND (? OR user_id NOT LIKE 'demo-%')
   `).get(config.key, includeDemo) as { count: number };
-  const overall = db.prepare(`
+  const overall = await db.prepare(`
     SELECT COUNT(*) AS count FROM (
       SELECT user_id FROM (
         SELECT user_id, week_number FROM campaign_checkins
@@ -499,7 +446,7 @@ export function getCampaignReport(now = new Date()) {
       ) GROUP BY user_id HAVING COUNT(*) >= ?
     )
   `).get(config.key, includeDemo, WEEKLY_CHECK_IN_GOAL, OVERALL_COMPLETION_GOAL) as { count: number };
-  const weekCounts = db.prepare(`
+  const weekCounts = await db.prepare(`
     SELECT week_number, COUNT(*) AS participants,
       SUM(CASE WHEN days >= ? THEN 1 ELSE 0 END) AS completed,
       SUM(days) AS checkins
@@ -508,7 +455,7 @@ export function getCampaignReport(now = new Date()) {
       WHERE campaign_key = ? AND (? OR user_id NOT LIKE 'demo-%') GROUP BY week_number, user_id
     ) GROUP BY week_number
   `).all(WEEKLY_CHECK_IN_GOAL, config.key, includeDemo) as { week_number: number; participants: number; completed: number; checkins: number }[];
-  const eventCounts = db.prepare(`
+  const eventCounts = await db.prepare(`
     SELECT event_id, COUNT(*) AS reservations, COUNT(attended_at) AS attendees
     FROM campaign_event_rsvps WHERE campaign_key = ? AND (? OR user_id NOT LIKE 'demo-%') GROUP BY event_id
   `).all(config.key, includeDemo) as { event_id: string; reservations: number; attendees: number }[];

@@ -37,7 +37,7 @@ export async function saveLibraryBlogAction(formData: FormData) {
   const edit = id ? '&edit=' + encodeURIComponent(id) : '';
   if (!draft) redirect('/resources/manage?notice=invalid' + edit);
 
-  const saved = saveBlogDraft(user, draft, id);
+  const saved = await saveBlogDraft(user, draft, id);
   revalidatePath('/resources/manage');
   redirect('/resources/manage?notice=' + (saved ? 'saved' : 'unavailable'));
 }
@@ -45,7 +45,7 @@ export async function saveLibraryBlogAction(formData: FormData) {
 export async function transitionLibraryBlogAction(formData: FormData) {
   const user = await requireRole('creator', 'coordinator');
   const intent = field(formData, 'intent');
-  const updated = transitionBlog(user, field(formData, 'id'), intent);
+  const updated = await transitionBlog(user, field(formData, 'id'), intent);
   if (updated && intent === 'publish') revalidatePath('/resources');
   revalidatePath('/resources/manage');
   redirect('/resources/manage?notice=' + (updated ? intent : 'unavailable'));

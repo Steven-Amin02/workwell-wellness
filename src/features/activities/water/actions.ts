@@ -22,9 +22,9 @@ export async function logWater(amount: number, unit: WaterUnit, requestId: strin
   if (!milliliters || typeof requestId !== "string" || !idFormat.test(requestId)) {
     return { error: "invalidAmount" as const };
   }
-  addWaterEntry(user.id, user.timeZone, requestId, milliliters);
+  await addWaterEntry(user.id, user.timeZone, requestId, milliliters);
   revalidatePath("/dashboard");
-  return { snapshot: getWaterSnapshot(user.id, user.timeZone) };
+  return { snapshot: await getWaterSnapshot(user.id, user.timeZone) };
 }
 
 export async function updateWater(entryId: string, amount: number, unit: WaterUnit) {
@@ -33,11 +33,11 @@ export async function updateWater(entryId: string, amount: number, unit: WaterUn
   if (!milliliters) {
     return { error: "invalidAmount" as const };
   }
-  if (typeof entryId !== "string" || !idFormat.test(entryId) || !editWaterEntry(user.id, entryId, milliliters)) {
+  if (typeof entryId !== "string" || !idFormat.test(entryId) || !(await editWaterEntry(user.id, entryId, milliliters))) {
     return { error: "refreshEntry" as const };
   }
   revalidatePath("/dashboard");
-  return { snapshot: getWaterSnapshot(user.id, user.timeZone) };
+  return { snapshot: await getWaterSnapshot(user.id, user.timeZone) };
 }
 
 export async function deleteWater(entryId: string) {
@@ -45,9 +45,9 @@ export async function deleteWater(entryId: string) {
   if (typeof entryId !== "string" || !idFormat.test(entryId)) {
     return { error: "missingEntry" as const };
   }
-  removeWaterEntry(user.id, entryId);
+  await removeWaterEntry(user.id, entryId);
   revalidatePath("/dashboard");
-  return { snapshot: getWaterSnapshot(user.id, user.timeZone) };
+  return { snapshot: await getWaterSnapshot(user.id, user.timeZone) };
 }
 
 export async function updateWaterTarget(amount: number | null, unit: WaterUnit) {
@@ -56,9 +56,9 @@ export async function updateWaterTarget(amount: number | null, unit: WaterUnit) 
   if (amount !== null && !milliliters) {
     return { error: "invalidTarget" as const };
   }
-  setWaterTarget(user.id, milliliters);
+  await setWaterTarget(user.id, milliliters);
   revalidatePath("/dashboard");
-  return { snapshot: getWaterSnapshot(user.id, user.timeZone) };
+  return { snapshot: await getWaterSnapshot(user.id, user.timeZone) };
 }
 
 export async function updateWaterUnit(unit: WaterUnit) {
@@ -66,9 +66,9 @@ export async function updateWaterUnit(unit: WaterUnit) {
   if (unit !== "ml" && unit !== "oz") {
     return { error: "invalidUnit" as const };
   }
-  setWaterUnit(user.id, unit);
+  await setWaterUnit(user.id, unit);
   revalidatePath("/dashboard");
-  return { snapshot: getWaterSnapshot(user.id, user.timeZone) };
+  return { snapshot: await getWaterSnapshot(user.id, user.timeZone) };
 }
 
 export async function refreshWater() {
@@ -86,6 +86,6 @@ export async function updateWaterReminder(reminder: WaterReminder | null) {
   )) {
     return { error: "invalidReminder" as const };
   }
-  setWaterReminder(user.id, reminder);
-  return { snapshot: getWaterSnapshot(user.id, user.timeZone) };
+  await setWaterReminder(user.id, reminder);
+  return { snapshot: await getWaterSnapshot(user.id, user.timeZone) };
 }

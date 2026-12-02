@@ -74,7 +74,7 @@ function WeeklyPlan({ week, locale }: { week: CampaignWeek; locale: Locale }) {
 
 export default async function ChallengePage({ searchParams }: { searchParams: Promise<{ notice?: string }> }) {
   const [user, { notice }, locale] = await Promise.all([getUser(), searchParams, getLocale()]);
-  const campaign = getCampaignOverview(user?.id);
+  const campaign = await getCampaignOverview(user?.id);
   const week = campaign.currentWeek;
   const weekText = week && localizeCampaignWeek(locale, week);
   const notices = challengeNotices(locale);

@@ -18,7 +18,7 @@ type ResourcePageProps = {
 
 export async function generateMetadata({ params }: ResourcePageProps): Promise<Metadata> {
   const [{ slug }, locale] = await Promise.all([params, getLocale()]);
-  const published = getPublishedResource(slug);
+  const published = await getPublishedResource(slug);
   if (!published) return {};
   const resource = localizeResource(locale, published);
   return { title: resource.title, description: resource.summary };
@@ -26,7 +26,7 @@ export async function generateMetadata({ params }: ResourcePageProps): Promise<M
 
 export default async function ResourcePage({ params, searchParams }: ResourcePageProps) {
   const [{ slug }, filters, locale] = await Promise.all([params, searchParams, getLocale()]);
-  const published = getPublishedResource(slug);
+  const published = await getPublishedResource(slug);
   if (!published) notFound();
   const resource = localizeResource(locale, published);
 

@@ -24,7 +24,7 @@ export default async function EventReservationPage({ params, searchParams }: {
   searchParams: Promise<{ notice?: string | string[] }>;
 }) {
   const [user, { eventId }, { notice }, locale] = await Promise.all([getUser(), params, searchParams, getLocale()]);
-  const campaign = getCampaignOverview(user?.id);
+  const campaign = await getCampaignOverview(user?.id);
   const event = campaign.events.find((item) => item.id === eventId);
   if (!event) notFound();
 
@@ -33,7 +33,7 @@ export default async function EventReservationPage({ params, searchParams }: {
 
   const date = getEventDate(event.startsAt, user.timeZone, locale);
   const text = localizeCampaignEvent(locale, event);
-  const details = event.rsvp ? getEventRegistration(user.id, event.id) : null;
+  const details = event.rsvp ? await getEventRegistration(user.id, event.id) : null;
   const closed = notice === "closed" || !campaign.upcomingEvents.includes(event);
   const timeZoneLabel = campaignTimeZoneLabel(user.timeZone, locale);
   const previousTimeZone = details?.preferredTime && details.preferredTimeZone && details.preferredTimeZone !== user.timeZone

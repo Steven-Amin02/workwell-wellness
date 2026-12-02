@@ -1,6 +1,7 @@
 node_modules/
 .next/
 .openai/
+.vercel/
 .workwell/
 .env*
 !.env.example

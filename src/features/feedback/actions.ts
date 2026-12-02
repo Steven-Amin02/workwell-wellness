@@ -12,7 +12,7 @@ export async function submitSurvey(_previous: ActionResult, data: FormData): Pro
   const user = await requireRole('employee');
   const phase = data.get('phase') as SurveyPhase;
   const answers = surveyQuestions.map((_, index) => Number(data.get('answer-' + index)));
-  if (!surveyPhases.includes(phase) || !saveResponses(user.id, phase, answers)) {
+  if (!surveyPhases.includes(phase) || !await saveResponses(user.id, phase, answers)) {
     return { status: 'invalid' };
   }
   revalidatePath('/admin');

@@ -28,7 +28,7 @@ export default async function WaterPage() {
       {user ? (
         <WaterTracker
           key={user.id}
-          initial={getWaterSnapshot(user.id, user.timeZone)}
+          initial={await getWaterSnapshot(user.id, user.timeZone)}
           timeZone={user.timeZone}
         />
       ) : (

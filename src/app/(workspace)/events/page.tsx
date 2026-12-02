@@ -101,7 +101,7 @@ function EventCard({ event, timeZone, locale, canReserve, guest, past }: {
 
 export default async function EventsPage({ searchParams }: { searchParams: Promise<{ notice?: string }> }) {
   const [user, { notice }, locale] = await Promise.all([getUser(), searchParams, getLocale()]);
-  const campaign = getCampaignOverview(user?.id);
+  const campaign = await getCampaignOverview(user?.id);
   const timeZone = user?.timeZone || campaign.timeZone;
   const past = campaign.events.filter(event => !campaign.upcomingEvents.includes(event));
   const cardProps = { timeZone, locale, canReserve: user?.role === "employee", guest: !user };

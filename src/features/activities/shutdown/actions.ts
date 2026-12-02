@@ -9,6 +9,6 @@ export async function saveShutdownCheck(step: ShutdownStepId, checked: boolean) 
   if (typeof checked !== "boolean" || !shutdownSteps.some((option) => option.id === step)) {
     return { error: "invalid-step" as const };
   }
-  setShutdownChecked(user.id, user.timeZone, step, checked);
-  return { selected: getShutdownChecked(user.id, user.timeZone) };
+  await setShutdownChecked(user.id, user.timeZone, step, checked);
+  return { selected: await getShutdownChecked(user.id, user.timeZone) };
 }

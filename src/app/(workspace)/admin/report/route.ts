@@ -23,7 +23,7 @@ export async function GET(request: NextRequest) {
   if (id !== null && (!/^\d+$/.test(id) || !Number.isSafeInteger(version))) {
     return new Response(unavailable, { status: 404 });
   }
-  const snapshot = version === null ? getCombinedCampaignReport() : getReportArchive(version);
+  const snapshot = await (version === null ? getCombinedCampaignReport() : getReportArchive(version));
   if (!snapshot) return new Response(unavailable, { status: 404 });
 
   const { engagement: report, wellbeing } = snapshot;

@@ -5,24 +5,6 @@ import type { User } from '@/server/auth';
 import { resources, type Resource } from './catalog';
 import { blogActivities, type BlogDraft, type BlogStatus, type ManagedBlog } from './editor-model';
 
-db.exec(`
-  CREATE TABLE IF NOT EXISTS library_blogs (
-    id TEXT PRIMARY KEY,
-    slug TEXT NOT NULL UNIQUE,
-    author_id TEXT NOT NULL REFERENCES users(id),
-    status TEXT NOT NULL CHECK (status IN ('draft', 'review', 'approved', 'published')),
-    title TEXT NOT NULL,
-    summary TEXT NOT NULL,
-    topic TEXT NOT NULL,
-    section_title TEXT NOT NULL,
-    body TEXT NOT NULL,
-    takeaway TEXT NOT NULL,
-    related_href TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-  );
-  CREATE INDEX IF NOT EXISTS library_blogs_by_status ON library_blogs(status, updated_at);
-`);
-
 const columns = `id, slug, author_id AS authorId, status, title, summary, topic,
   section_title AS sectionTitle, body, takeaway, related_href AS relatedHref`;
 
@@ -48,37 +30,38 @@ function toResource(blog: ManagedBlog): Resource {
   };
 }
 
-export function getPublishedResources(): readonly Resource[] {
-  const blogs = db.prepare(`SELECT ${columns} FROM library_blogs
+export async function getPublishedResources(): Promise<readonly Resource[]> {
+  const blogs = await db.prepare(`SELECT ${columns} FROM library_blogs
     WHERE status = 'published' ORDER BY updated_at DESC, id`).all() as ManagedBlog[];
 
   return [...blogs.map(toResource), ...resources];
 }
 
-export function getPublishedResource(slug: string): Resource | undefined {
+export async function getPublishedResource(slug: string): Promise<Resource | undefined> {
   const bundled = resources.find((item) => item.slug === slug);
   if (bundled) return bundled;
 
-  const blog = db.prepare(`SELECT ${columns} FROM library_blogs WHERE slug = ? AND status = 'published'`)
+  const blog = await db.prepare(`SELECT ${columns} FROM library_blogs WHERE slug = ? AND status = 'published'`)
     .get(slug) as ManagedBlog | undefined;
   return blog && toResource(blog);
 }
 
-export function getManagedBlogs(user: User): ManagedBlog[] {
-  return db.prepare(`SELECT ${columns} FROM library_blogs
+export async function getManagedBlogs(user: User): Promise<ManagedBlog[]> {
+  return await db.prepare(`SELECT ${columns} FROM library_blogs
     WHERE author_id = ? OR ? = 'coordinator' ORDER BY updated_at DESC, id`)
     .all(user.id, user.role) as ManagedBlog[];
 }
 
-export function saveBlogDraft(user: User, draft: BlogDraft, id: string) {
+export async function saveBlogDraft(user: User, draft: BlogDraft, id: string) {
   const fields = [draft.title, draft.summary, draft.topic, draft.sectionTitle, draft.body, draft.takeaway, draft.relatedHref];
   const now = new Date().toISOString();
 
   if (id) {
-    return Boolean(db.prepare(`UPDATE library_blogs SET title = ?, summary = ?, topic = ?, section_title = ?,
+    const result = await db.prepare(`UPDATE library_blogs SET title = ?, summary = ?, topic = ?, section_title = ?,
       body = ?, takeaway = ?, related_href = ?, updated_at = ?
       WHERE id = ? AND status = 'draft' AND (author_id = ? OR ? = 'coordinator')`)
-      .run(...fields, now, id, user.id, user.role).changes);
+      .run(...fields, now, id, user.id, user.role);
+    return Boolean(result.changes);
   }
 
   const newId = randomUUID();
@@ -86,7 +69,7 @@ export function saveBlogDraft(user: User, draft: BlogDraft, id: string) {
     .replace(/^-+|-+$/g, '').slice(0, 58).replace(/-+$/, '') || 'blog';
   const slug = `${slugBase}-${newId.slice(0, 13)}`;
 
-  db.prepare(`INSERT INTO library_blogs
+  await db.prepare(`INSERT INTO library_blogs
     (id, slug, author_id, status, title, summary, topic, section_title, body, takeaway, related_href, updated_at)
     VALUES (?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?)`).run(newId, slug, user.id, ...fields, now);
   return true;
@@ -99,11 +82,12 @@ const transitions = {
   publish: { from: 'approved', to: 'published' },
 } satisfies Record<string, { from: BlogStatus; to: BlogStatus }>;
 
-export function transitionBlog(user: User, id: string, intent: string) {
+export async function transitionBlog(user: User, id: string, intent: string) {
   if (!Object.hasOwn(transitions, intent) || (user.role !== 'coordinator' && intent !== 'submit')) return false;
 
   const { from, to } = transitions[intent as keyof typeof transitions];
-  return Boolean(db.prepare(`UPDATE library_blogs SET status = ?, updated_at = ?
+  const result = await db.prepare(`UPDATE library_blogs SET status = ?, updated_at = ?
     WHERE id = ? AND status = ? AND (author_id = ? OR ? = 'coordinator')`)
-    .run(to, new Date().toISOString(), id, from, user.id, user.role).changes);
+    .run(to, new Date().toISOString(), id, from, user.id, user.role);
+  return Boolean(result.changes);
 }

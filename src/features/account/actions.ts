@@ -53,7 +53,7 @@ export async function register(_previous: State, data: FormData): Promise<State>
   if (!name || name.length > 80 || password.length < 12 || password.length > 128 || !/^[a-f0-9]{48}$/.test(token)) {
     return { status: 'registrationInvalid' };
   }
-  const id = acceptInvitation(token, name, password);
+  const id = await acceptInvitation(token, name, password);
   if (!id) return { status: 'invitationInvalid' };
   await startSession(id);
   redirect('/settings');
@@ -64,7 +64,7 @@ export async function updateProfile(_previous: State, data: FormData): Promise<S
   const name = field(data, 'name').trim();
   const timeZone = field(data, 'timeZone').trim();
   if (!name || name.length > 80 || !isTimeZone(timeZone)) return { status: 'profileInvalid' };
-  db.prepare('UPDATE users SET name = ?, time_zone = ? WHERE id = ?').run(name, timeZone, user.id);
+  await db.prepare('UPDATE users SET name = ?, time_zone = ? WHERE id = ?').run(name, timeZone, user.id);
   revalidatePath('/', 'layout');
   return { ok: true, status: 'profileSaved' };
 }
@@ -76,7 +76,7 @@ export async function invite(_previous: State, data: FormData): Promise<State> {
   if (!emailPattern.test(email) || email.length > 254 || !roles.includes(role)) {
     return { status: 'inviteInvalid' };
   }
-  const token = createInvitation(email, role);
+  const token = await createInvitation(email, role);
   if (!token) return { status: 'inviteExists' };
   return { ok: true, status: 'inviteCreated', token };
 }

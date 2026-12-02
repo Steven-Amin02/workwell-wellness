@@ -18,8 +18,10 @@ export const generateMetadata = localizedTitle('Dashboard', 'لوحة العاف
 
 export default async function Dashboard() {
   const [user, locale] = await Promise.all([getUser(), getLocale()]);
-  const campaign = getCampaignOverview(user?.id);
-  const water = user ? getWaterSnapshot(user.id, user.timeZone) : null;
+  const [campaign, water] = await Promise.all([
+    getCampaignOverview(user?.id),
+    user ? getWaterSnapshot(user.id, user.timeZone) : null,
+  ]);
   const waterTotal = water ? waterLabel(water.todayML, water.unit, locale) : null;
   const current = campaign.currentWeek ? localizeCampaignWeek(locale, campaign.currentWeek) : null;
   const upcoming = campaign.upcomingEvents[0];

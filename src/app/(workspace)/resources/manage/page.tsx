@@ -107,7 +107,7 @@ type SearchParams = Promise<{ edit?: string | string[]; notice?: string | string
 
 export default async function ManageLibraryPage({ searchParams }: { searchParams: SearchParams }) {
   const [user, params, locale] = await Promise.all([requireRole('creator', 'coordinator'), searchParams, getLocale()]);
-  const blogs = getManagedBlogs(user);
+  const blogs = await getManagedBlogs(user);
   const draft = blogs.find((blog) => blog.id === params.edit && blog.status === 'draft');
   const notice = typeof params.notice === 'string' && Object.hasOwn(notices, params.notice)
     ? notices[params.notice as keyof typeof notices] : null;

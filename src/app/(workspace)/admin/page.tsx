@@ -49,12 +49,14 @@ function formatScore(value: number | null, locale: Locale, signed = false) {
   }).format(value);
 }
 
-function EngagementReport({ locale }: { locale: Locale }) {
+async function EngagementReport({ locale }: { locale: Locale }) {
   const t = (en: string, ar: string) => tr(locale, en, ar);
   const number = (value: number) => campaignNumber(value, locale);
   const date = (value: string) => formatCampaignDate(value, locale);
-  const { engagement: report, wellbeing } = getCombinedCampaignReport();
-  const archives = getReportArchives();
+  const [{ engagement: report, wellbeing }, archives] = await Promise.all([
+    getCombinedCampaignReport(),
+    getReportArchives(),
+  ]);
   const percent = new Intl.NumberFormat(localeTag(locale), { style: "percent", maximumFractionDigits: 1 });
   const percentage = report.participationRate === null
     ? "—"
@@ -179,10 +181,10 @@ function EngagementReport({ locale }: { locale: Locale }) {
   );
 }
 
-function CampaignSchedule({ locale }: { locale: Locale }) {
+async function CampaignSchedule({ locale }: { locale: Locale }) {
   const t = (en: string, ar: string) => tr(locale, en, ar);
   const date = (value: string) => formatCampaignDate(value, locale);
-  const campaign = getCampaignOverview();
+  const campaign = await getCampaignOverview();
   return (
     <section className={`${styles.section} ${styles.screenOnly}`} aria-labelledby="campaign-schedule">
       <div className={styles.sectionTitle}><h2 id="campaign-schedule">{t("Campaign schedule", "جدول الحملة")}</h2></div>
@@ -243,15 +245,16 @@ function BookingContacts({ locale }: { locale: Locale }) {
   );
 }
 
-function EventManagement({ timeZone, locale }: { timeZone: string; locale: Locale }) {
+async function EventManagement({ timeZone, locale }: { timeZone: string; locale: Locale }) {
   const t = (en: string, ar: string) => tr(locale, en, ar);
   const number = (value: number) => campaignNumber(value, locale);
+  const events = await getManagedEvents();
   return (
     <section className={`${styles.section} ${styles.screenOnly}`} aria-labelledby="event-management">
       <div className={styles.sectionTitle}><h2 id="event-management">{t("Manage events", "إدارة الفعاليات")}</h2></div>
       <BookingContacts locale={locale} />
       <div className={styles.managementList}>
-        {getManagedEvents().map(event => {
+        {events.map(event => {
           const date = getEventDate(event.startsAt, timeZone, locale);
           const text = localizeCampaignEvent(locale, event);
           return (

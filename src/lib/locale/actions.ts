@@ -12,6 +12,6 @@ export async function setLanguage(data: FormData) {
     httpOnly: true,
     sameSite: 'lax',
     maxAge: 365 * 24 * 60 * 60,
-    secure: process.env.WELLNESS_SECURE_COOKIES === '1',
+    secure: process.env.WELLNESS_SECURE_COOKIES === '1' || process.env.VERCEL === '1',
   });
 }

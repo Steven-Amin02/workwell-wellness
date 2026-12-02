@@ -1,0 +1,11 @@
+.workwell/
+.vercel/
+.openai/
+.env*
+.git/
+.next/
+node_modules/
+*.sqlite*
+*.db
+*.log
+*.tsbuildinfo

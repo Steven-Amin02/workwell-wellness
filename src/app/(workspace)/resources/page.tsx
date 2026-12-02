@@ -15,12 +15,12 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function ResourcesPage({ searchParams }: { searchParams: Promise<LibrarySearchParams> }) {
-  const [params, user] = await Promise.all([searchParams, getUser()]);
+  const [params, user, resources] = await Promise.all([searchParams, getUser(), getPublishedResources()]);
 
   return (
     <ResourceBrowser
       initialFilters={readLibraryFilters(params)}
-      resources={getPublishedResources()}
+      resources={resources}
       canManage={user?.role === 'creator' || user?.role === 'coordinator'}
     />
   );

@@ -24,7 +24,7 @@ export default async function ShutdownPage() {
         theme="green"
         icon={MoonStar}
       />
-      <ShutdownChecklist key={user?.id ?? "guest"} initial={user ? getShutdownChecked(user.id, user.timeZone) : []} signedIn={Boolean(user)} />
+      <ShutdownChecklist key={user?.id ?? "guest"} initial={user ? await getShutdownChecked(user.id, user.timeZone) : []} signedIn={Boolean(user)} />
       {!user && <p className={styles.saveNote}><Link href="/sign-in?next=%2Factivities%2Fshutdown">{tr(locale, "Sign in", "سجّل الدخول")}</Link>{tr(locale, " to save today’s checklist.", " لحفظ قائمة اليوم.")}</p>}
     </div>
   );
