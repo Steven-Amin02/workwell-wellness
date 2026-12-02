@@ -1,6 +1,7 @@
 import "server-only";
 
 import { getSurveySummary } from "@/features/feedback/repository";
+import type { Locale } from "@/lib/locale";
 import { demoEnabled } from "@/server/auth";
 import { db, transaction } from "@/server/db";
 
@@ -18,7 +19,11 @@ db.exec(`
   );
 `);
 
-export const wellbeingMetrics = ["Movement breaks", "Meals and hydration", "Managing work stress"];
+export function wellbeingMetricLabels(locale: Locale) {
+  return locale === "ar"
+    ? ["استراحات الحركة", "الوجبات وشرب الماء", "التعامل مع ضغوط العمل"]
+    : ["Movement breaks", "Meals and hydration", "Managing work stress"];
+}
 
 export function getCombinedCampaignReport() {
   return { engagement: getCampaignReport(), wellbeing: getSurveySummary() };

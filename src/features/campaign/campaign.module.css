@@ -184,7 +184,7 @@ details[open] > .disclosure > svg { transform: rotate(180deg); }
 .activityList {
   display: grid;
   gap: 7px;
-  padding-left: 20px;
+  padding-inline-start: 20px;
   border-top: 1px solid var(--campaign-line);
   padding-top: 12px;
   color: var(--campaign-muted);
@@ -303,6 +303,9 @@ details[open] > .disclosure > svg { transform: rotate(180deg); }
   background-size: 5px 5px;
   background-repeat: no-repeat;
 }
+.planForm select:dir(rtl) { background-position: 10px center, 15px center; }
+.page:lang(ar) h1, .page:lang(ar) h2, .page:lang(ar) h3 { letter-spacing: normal; line-height: 1.45; }
+.page:lang(ar) small { line-height: 1.6; }
 .roster { margin-top: 14px; border-top: 1px solid var(--campaign-line); }
 .roster ul, .archiveList { display: grid; gap: 9px; padding: 0; list-style: none; }
 .roster ul { margin: 3px 0 0; }

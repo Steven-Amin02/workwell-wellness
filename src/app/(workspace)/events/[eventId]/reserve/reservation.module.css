@@ -84,7 +84,8 @@
   width: 100%;
   min-width: 0;
   min-height: 47px;
-  padding: 8px 31px 8px 11px;
+  padding-block: 8px;
+  padding-inline: 11px 31px;
   border: 1px solid #c0d0c0;
   border-radius: 11px;
   appearance: none;
@@ -97,6 +98,7 @@
   color: var(--campaign-ink);
   font-size: 1rem;
 }
+.field select:dir(rtl) { background-position: 10px center, 15px center; }
 
 .form .help {
   margin-top: -6px;

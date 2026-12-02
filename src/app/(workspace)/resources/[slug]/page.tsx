@@ -2,12 +2,14 @@ import { BookOpen, FileText } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { resourceFormatLabel } from '@/features/library/catalog';
 import { ResourceCover } from '@/features/library/cover';
 import { libraryHref, readLibraryFilters, type LibrarySearchParams } from '@/features/library/filters';
+import { localizeResource, resourceKindLabel, topicLabel } from '@/features/library/localization';
 import { getPublishedResource } from '@/features/library/repository';
 import { VideoPlayer } from '@/features/library/video-player';
 import styles from '@/features/library/library.module.css';
+import { tr } from '@/lib/locale';
+import { getLocale } from '@/lib/locale/server';
 
 type ResourcePageProps = {
   params: Promise<{ slug: string }>;
@@ -15,41 +17,45 @@ type ResourcePageProps = {
 };
 
 export async function generateMetadata({ params }: ResourcePageProps): Promise<Metadata> {
-  const { slug } = await params;
-  const resource = getPublishedResource(slug);
-  return resource ? { title: resource.title, description: resource.summary } : {};
+  const [{ slug }, locale] = await Promise.all([params, getLocale()]);
+  const published = getPublishedResource(slug);
+  if (!published) return {};
+  const resource = localizeResource(locale, published);
+  return { title: resource.title, description: resource.summary };
 }
 
 export default async function ResourcePage({ params, searchParams }: ResourcePageProps) {
-  const [{ slug }, filters] = await Promise.all([params, searchParams]);
-  const resource = getPublishedResource(slug);
-  if (!resource) notFound();
+  const [{ slug }, filters, locale] = await Promise.all([params, searchParams, getLocale()]);
+  const published = getPublishedResource(slug);
+  if (!published) notFound();
+  const resource = localizeResource(locale, published);
 
   return (
     <article className={styles.detail}>
       <Link className={styles.backLink} href={libraryHref(readLibraryFilters(filters))}>
-        <BookOpen size={17} aria-hidden="true" /> Back to library
+        <BookOpen size={17} aria-hidden="true" /> {tr(locale, 'Back to library', 'العودة إلى المكتبة')}
       </Link>
 
       <header className={styles.detailHeader}>
         <div className={styles.cardMeta}>
-          <span>{resourceFormatLabel(resource.format)}</span>
-          <span>{resource.topic}</span>
-          <span>{resource.format === 'Videos' ? resource.provider : resource.readTime}</span>
+          <span>{resourceKindLabel(locale, resource.format)}</span>
+          <span>{topicLabel(locale, resource.topic)}</span>
+          <span dir="auto">{resource.format === 'Videos' ? resource.provider : resource.readTime}</span>
         </div>
-        <h1>{resource.title}</h1>
-        <p>{resource.summary}</p>
+        <h1 dir="auto">{resource.title}</h1>
+        <p dir="auto">{resource.summary}</p>
       </header>
 
       {resource.format === 'Videos' ? (
         <div>
           <VideoPlayer provider={resource.provider} title={resource.title} youtubeId={resource.youtubeId} />
+          {locale === 'ar' && <p className={styles.mediaLanguage}>الفيديو الأصلي باللغة الإنجليزية، وأهم الأفكار موضّحة بالعربية أدناه.</p>}
           <div className={styles.sources}>
             <a href={`https://www.youtube.com/watch?v=${resource.youtubeId}`} target="_blank" rel="noreferrer">
-              Watch on YouTube
+              {tr(locale, 'Watch on YouTube', 'شاهد على يوتيوب')}
             </a>
             <a href={resource.sourceUrl} target="_blank" rel="noreferrer">
-              Provider page
+              {tr(locale, 'Provider page', 'صفحة المصدر')}
             </a>
           </div>
         </div>
@@ -58,20 +64,25 @@ export default async function ResourcePage({ params, searchParams }: ResourcePag
       <div className={styles.detailBody}>
         {resource.format === 'Blogs' && resource.sections.map((section) => (
           <section key={section.heading}>
-            <h2>{section.heading}</h2>
-            <p>{section.text}</p>
+            <h2 dir="auto">{section.heading}</h2>
+            <p dir="auto">{section.text}</p>
           </section>
         ))}
         {resource.format === 'Articles' && (
           <div className={styles.document}>
             <FileText size={23} aria-hidden="true" />
-            <div><strong>Full article</strong><p>PDF · {resource.readTime}</p></div>
-            <a className={styles.resourceAction} href={resource.pdf} target="_blank" rel="noreferrer">Open PDF</a>
+            <div>
+              <strong>{tr(locale, 'Full article', 'المقال الكامل بالإنجليزية')}</strong>
+              <p><bdi>PDF</bdi> · {resource.readTime}</p>
+            </div>
+            <a className={styles.resourceAction} href={resource.pdf} target="_blank" rel="noreferrer">
+              {tr(locale, 'Open PDF', 'افتح الملف')}
+            </a>
           </div>
         )}
         <aside className={styles.takeaways} aria-labelledby="takeaways">
-          <h2 id="takeaways"><BookOpen size={21} aria-hidden="true" /> Try it in your workday</h2>
-          <ul>{resource.takeaways.map((takeaway) => <li key={takeaway}>{takeaway}</li>)}</ul>
+          <h2 id="takeaways"><BookOpen size={21} aria-hidden="true" /> {tr(locale, 'Try it in your workday', 'أفكار تجرّبها في يوم عملك')}</h2>
+          <ul>{resource.takeaways.map((takeaway) => <li key={takeaway} dir="auto">{takeaway}</li>)}</ul>
           <Link className={styles.resourceAction} href={resource.related.href}>{resource.related.label}</Link>
         </aside>
       </div>

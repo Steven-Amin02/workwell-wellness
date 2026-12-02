@@ -13,6 +13,8 @@ npm run dev
 
 Open [Workwell](http://127.0.0.1:3000). Choose **Sign in** and select **Employee demo** to try activities and check-ins, or choose **Coordinator demo** to open campaign management. Content creator, planner, and analyst demos are available on the same screen. Development enables these sample accounts by default. Use `WELLNESS_DEMO=0` to disable them.
 
+Use **العربية** or **English** in the header to switch languages. The app remembers your choice in this browser and mirrors the layout for Arabic. Library summaries and blog posts are available in Arabic, with the original PDFs and videos labeled in their source language.
+
 ```sh
 npm run typecheck
 npm run build

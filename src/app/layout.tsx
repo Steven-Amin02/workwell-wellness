@@ -1,10 +1,21 @@
-import type { Metadata, Viewport } from 'next';
+import type { Viewport } from 'next';
+import '@fontsource-variable/noto-sans-arabic';
+import { tr } from '@/lib/locale';
+import { LocaleProvider } from '@/lib/locale/context';
+import { getLocale } from '@/lib/locale/server';
 import './globals.css';
 
-export const metadata: Metadata = {
-  title: { default: 'Workwell | Remote Employee Wellness', template: '%s | Workwell' },
-  description: 'Build small, sustainable wellbeing habits for the way you work.',
-};
+export async function generateMetadata() {
+  const locale = await getLocale();
+  return {
+    title: {
+      default: tr(locale, 'Workwell | Remote Employee Wellness', 'وورك ويل | عافية الموظفين عن بُعد'),
+      template: tr(locale, '%s | Workwell', '%s | وورك ويل'),
+    },
+    description: tr(locale, 'Build small, sustainable wellbeing habits for the way you work.',
+      'تبنَّ عادات يومية بسيطة تدعم صحتك وعافيتك أثناء العمل عن بُعد.'),
+  };
+}
 
 export const runtime = 'nodejs';
 
@@ -13,12 +24,15 @@ export const viewport: Viewport = {
   themeColor: '#fbfaf6',
 };
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  const locale = await getLocale();
   return (
-    <html lang="en">
+    <html lang={locale} dir={locale === 'ar' ? 'rtl' : 'ltr'}>
       <body>
-        <a className="skip-link" href="#main-content">Skip to content</a>
-        {children}
+        <LocaleProvider locale={locale}>
+          <a className="skip-link" href="#main-content">{tr(locale, 'Skip to content', 'انتقل إلى المحتوى')}</a>
+          {children}
+        </LocaleProvider>
       </body>
     </html>
   );

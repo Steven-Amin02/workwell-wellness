@@ -2,6 +2,8 @@
 
 import { Play } from 'lucide-react';
 import { useState } from 'react';
+import { tr, type Locale } from '@/lib/locale';
+import { useLocale } from '@/lib/locale/context';
 import styles from './library.module.css';
 
 type VideoPlayerProps = {
@@ -11,13 +13,14 @@ type VideoPlayerProps = {
 };
 
 export function VideoPlayer({ provider, title, youtubeId }: VideoPlayerProps) {
-  const [playing, setPlaying] = useState(false);
+  const locale = useLocale();
+  const [playing, setPlaying] = useState<Locale | null>(null);
 
   if (playing) {
     return (
       <iframe
         className={styles.video}
-        src={`https://www.youtube-nocookie.com/embed/${youtubeId}?autoplay=1&cc_load_policy=1&rel=0`}
+        src={`https://www.youtube-nocookie.com/embed/${youtubeId}?autoplay=1&cc_load_policy=1&rel=0&hl=${playing}`}
         title={title}
         allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
         referrerPolicy="strict-origin-when-cross-origin"
@@ -27,10 +30,10 @@ export function VideoPlayer({ provider, title, youtubeId }: VideoPlayerProps) {
   }
 
   return (
-    <button className={styles.videoStart} type="button" onClick={() => setPlaying(true)}>
+    <button className={styles.videoStart} type="button" onClick={() => setPlaying(locale)}>
       <span className={styles.playCircle}><Play size={25} fill="currentColor" aria-hidden="true" /></span>
-      <span>Play {title}</span>
-      <small>{provider} · YouTube</small>
+      <span>{tr(locale, `Play ${title}`, `شغّل «${title}»`)}</span>
+      <small>{provider} · {tr(locale, 'YouTube', 'يوتيوب')}</small>
     </button>
   );
 }

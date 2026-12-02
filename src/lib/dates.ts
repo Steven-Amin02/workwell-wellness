@@ -1,3 +1,5 @@
+import { localeTag, type Locale } from './locale';
+
 export function isTimeZone(value: string) {
   if (value.length > 100 || !value) return false;
   try {
@@ -8,8 +10,8 @@ export function isTimeZone(value: string) {
   }
 }
 
-export function dayLabel(timeZone: string) {
-  return new Intl.DateTimeFormat('en-US', {
+export function dayLabel(timeZone: string, locale: Locale = 'en') {
+  return new Intl.DateTimeFormat(localeTag(locale), {
     weekday: 'long',
     month: 'long',
     day: 'numeric',

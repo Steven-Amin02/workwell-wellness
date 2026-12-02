@@ -10,8 +10,9 @@ import {
 } from '@/server/auth';
 import type { Role } from '@/server/auth';
 import { signInDestination } from './navigation';
+import type { AccountMessage } from './copy';
 
-type State = { message?: string; ok?: boolean; token?: string };
+type State = { status?: AccountMessage; ok?: boolean; token?: string };
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function field(data: FormData, name: string) {
@@ -23,10 +24,10 @@ export async function login(_previous: State, data: FormData): Promise<State> {
   const email = field(data, 'email').trim().toLowerCase();
   const password = field(data, 'password');
   if (!emailPattern.test(email) || email.length > 254 || !password || password.length > 128) {
-    return { message: 'Enter a valid email and password.' };
+    return { status: 'loginInvalid' };
   }
   const id = await findPasswordUser(email, password);
-  if (!id) return { message: 'That email and password did not match an account.' };
+  if (!id) return { status: 'loginFailed' };
   await startSession(id);
   redirect(signInDestination(data.get('next')));
 }
@@ -50,10 +51,10 @@ export async function register(_previous: State, data: FormData): Promise<State>
   const password = field(data, 'password');
   const token = field(data, 'token').trim();
   if (!name || name.length > 80 || password.length < 12 || password.length > 128 || !/^[a-f0-9]{48}$/.test(token)) {
-    return { message: 'Enter your name, a valid invitation code, and a password of 12–128 characters.' };
+    return { status: 'registrationInvalid' };
   }
   const id = acceptInvitation(token, name, password);
-  if (!id) return { message: 'This invitation is invalid, was replaced, or has already been used.' };
+  if (!id) return { status: 'invitationInvalid' };
   await startSession(id);
   redirect('/settings');
 }
@@ -62,10 +63,10 @@ export async function updateProfile(_previous: State, data: FormData): Promise<S
   const user = await requireUser();
   const name = field(data, 'name').trim();
   const timeZone = field(data, 'timeZone').trim();
-  if (!name || name.length > 80 || !isTimeZone(timeZone)) return { message: 'Enter a name and a valid timezone.' };
+  if (!name || name.length > 80 || !isTimeZone(timeZone)) return { status: 'profileInvalid' };
   db.prepare('UPDATE users SET name = ?, time_zone = ? WHERE id = ?').run(name, timeZone, user.id);
   revalidatePath('/', 'layout');
-  return { ok: true, message: 'Preferences saved.' };
+  return { ok: true, status: 'profileSaved' };
 }
 
 export async function invite(_previous: State, data: FormData): Promise<State> {
@@ -73,9 +74,9 @@ export async function invite(_previous: State, data: FormData): Promise<State> {
   const email = field(data, 'email').trim().toLowerCase();
   const role = field(data, 'role') as Role;
   if (!emailPattern.test(email) || email.length > 254 || !roles.includes(role)) {
-    return { message: 'Enter a valid email and select a campaign role.' };
+    return { status: 'inviteInvalid' };
   }
   const token = createInvitation(email, role);
-  if (!token) return { message: 'This email already has a Workwell account.' };
-  return { ok: true, message: 'Share this single-use code with the invited person.', token };
+  if (!token) return { status: 'inviteExists' };
+  return { ok: true, status: 'inviteCreated', token };
 }

@@ -1,3 +1,5 @@
+import { localeTag, tr, type Locale } from "@/lib/locale";
+
 export type WaterUnit = "ml" | "oz";
 
 export type WaterEntry = {
@@ -35,6 +37,17 @@ export function asDisplayAmount(amountML: number, unit: WaterUnit) {
   return unit === "oz" ? Math.round((amountML / ML_PER_OUNCE) * 10) / 10 : amountML;
 }
 
-export function waterLabel(amountML: number, unit: WaterUnit) {
-  return `${asDisplayAmount(amountML, unit).toLocaleString("en-US")} ${unit === "oz" ? "fl oz" : "mL"}`;
+export function waterUnitLabel(unit: WaterUnit, locale: Locale) {
+  return unit === "oz" ? tr(locale, "fl oz", "أونصة سائلة") : tr(locale, "mL", "مل");
+}
+
+export function normalizeAmountInput(value: string) {
+  return value.replace(/[٠-٩۰-۹]/g, (digit) => {
+    const zero = digit >= "۰" ? "۰" : "٠";
+    return String(digit.charCodeAt(0) - zero.charCodeAt(0));
+  }).replaceAll("٫", ".").replaceAll("٬", "");
+}
+
+export function waterLabel(amountML: number, unit: WaterUnit, locale: Locale = "en") {
+  return `${asDisplayAmount(amountML, unit).toLocaleString(localeTag(locale))} ${waterUnitLabel(unit, locale)}`;
 }

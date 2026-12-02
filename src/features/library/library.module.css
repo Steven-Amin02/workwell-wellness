@@ -208,7 +208,7 @@
 
 .topicSelect svg {
   position: absolute;
-  right: .6rem;
+  inset-inline-end: .6rem;
   pointer-events: none;
 }
 
@@ -227,7 +227,8 @@
 .featureCopy {
   z-index: 1;
   align-self: center;
-  padding: .95rem 0 .9rem 1rem;
+  padding-block: .95rem .9rem;
+  padding-inline-start: 1rem;
 }
 
 .featureTopic {
@@ -311,7 +312,7 @@
 .coverSpark {
   position: absolute;
   top: 12%;
-  right: 11%;
+  inset-inline-end: 11%;
   width: 1.8rem;
   aspect-ratio: 1;
   border-radius: 50%;
@@ -340,6 +341,10 @@
   mask-image: linear-gradient(90deg, transparent, #000 38%);
 }
 
+:global([dir='rtl']) .feature > .featureCover {
+  mask-image: linear-gradient(270deg, transparent, #000 38%);
+}
+
 .featureCover .iconWell {
   width: clamp(3.4rem, 17cqw, 8rem);
   box-shadow: 0 0 0 .85rem rgb(var(--cover-rgb), .08), 0 0 0 1.6rem rgb(var(--cover-rgb), .045);
@@ -347,7 +352,7 @@
 
 .videoMarker {
   position: absolute;
-  right: .28rem;
+  inset-inline-end: .28rem;
   bottom: .3rem;
   display: grid;
   width: 1.4rem;
@@ -416,7 +421,8 @@
   min-width: 0;
   flex-direction: column;
   align-items: start;
-  padding: .23rem .16rem .23rem 0;
+  padding-block: .23rem;
+  padding-inline-end: .16rem;
 }
 
 .cardMeta {
@@ -634,6 +640,26 @@
   background: #e3f5ba;
 }
 
+:global([dir='rtl']) .playCircle {
+  padding-inline: 0 .17rem;
+}
+
+.mediaLanguage {
+  margin: .75rem 0 0;
+  color: var(--library-muted);
+  font-size: .88rem;
+  line-height: 1.5;
+}
+
+:global([dir='rtl']) :is(.heading, .detailHeader, .editorHeader, .feature, .cardBody, .detailBody) :is(h1, h2, h3) {
+  letter-spacing: normal;
+  line-height: 1.35;
+}
+
+:global([dir='rtl']) .cardBody p {
+  line-height: 1.55;
+}
+
 .sources {
   display: flex;
   flex-wrap: wrap;
@@ -845,7 +871,8 @@
   }
 
   .featureCopy {
-    padding: 1.35rem 0 1.35rem 1.65rem;
+    padding-block: 1.35rem;
+    padding-inline-start: 1.65rem;
   }
 
   .cards {
@@ -878,7 +905,7 @@
   }
 
   .videoMarker {
-    right: .55rem;
+    inset-inline-end: .55rem;
     bottom: .5rem;
     width: 1.7rem;
     height: 1.7rem;

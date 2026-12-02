@@ -7,13 +7,16 @@ import {
   BookOpen, CalendarDays, ChevronRight, CircleHelp, ClipboardList, House, LogIn,
   MoreHorizontal, Settings, Sparkles, Sprout, Zap,
 } from 'lucide-react';
+import { LanguageSwitch } from './language-switch';
+import { tr } from '@/lib/locale';
+import { useLocale } from '@/lib/locale/context';
 
 const mainItems = [
-  { href: '/dashboard', label: 'Home', icon: House },
-  { href: '/challenge', label: 'Challenge', icon: Sparkles },
-  { href: '/resources', label: 'Library', icon: BookOpen },
-  { href: '/activities', label: 'Activities', icon: Zap },
-  { href: '/events', label: 'Events', icon: CalendarDays },
+  { href: '/dashboard', label: 'Home', ar: 'الرئيسية', icon: House },
+  { href: '/challenge', label: 'Challenge', ar: 'التحدّي', icon: Sparkles },
+  { href: '/resources', label: 'Library', ar: 'المكتبة', icon: BookOpen },
+  { href: '/activities', label: 'Activities', ar: 'الأنشطة', icon: Zap },
+  { href: '/events', label: 'Events', ar: 'الفعاليات', icon: CalendarDays },
 ];
 
 type WorkspaceNavProps = {
@@ -23,23 +26,27 @@ type WorkspaceNavProps = {
 };
 
 function Brand() {
+  const locale = useLocale();
   return (
-    <Link href="/dashboard" className="brand" aria-label="Workwell home">
+    <Link href="/dashboard" className="brand" aria-label={tr(locale, 'Workwell home', 'الصفحة الرئيسية لوورك ويل')}>
       <span className="brand-mark"><Sprout size={21} strokeWidth={1.85} aria-hidden /></span>
-      <span>Workwell<span className="brand-period">.</span></span>
+      <span>{tr(locale, 'Workwell', 'وورك ويل')}<span className="brand-period" aria-hidden>.</span></span>
     </Link>
   );
 }
 
 export function WorkspaceNav({ showAdmin, showEditor, account }: WorkspaceNavProps) {
+  const locale = useLocale();
   const pathname = usePathname();
   const menu = useRef<HTMLDetailsElement>(null);
   const supportItems = [
-    { href: '/feedback', label: 'Feedback', icon: CircleHelp },
-    ...(account ? [{ href: '/settings', label: 'Settings', icon: Settings }] : []),
-    ...(showAdmin ? [{ href: '/admin', label: 'Campaign management', icon: ClipboardList }] : []),
-    ...(showEditor ? [{ href: '/resources/manage', label: 'Manage resources', icon: ClipboardList }] : []),
+    { href: '/feedback', label: 'Feedback', ar: 'الاستبيانات', icon: CircleHelp },
+    ...(account ? [{ href: '/settings', label: 'Settings', ar: 'الإعدادات', icon: Settings }] : []),
+    ...(showAdmin ? [{ href: '/admin', label: 'Campaign management', ar: 'إدارة الحملة', icon: ClipboardList }] : []),
+    ...(showEditor ? [{ href: '/resources/manage', label: 'Manage resources', ar: 'إدارة الموارد', icon: ClipboardList }] : []),
   ];
+  const navigationLabel = tr(locale, 'Main navigation', 'التنقّل الرئيسي');
+  const menuLabel = tr(locale, 'More options', 'خيارات إضافية');
 
   useEffect(() => {
     const details = menu.current;
@@ -67,13 +74,14 @@ export function WorkspaceNav({ showAdmin, showEditor, account }: WorkspaceNavPro
       <header className="phone-header">
         <Brand />
         <div className="phone-header-actions">
+          <LanguageSwitch />
           {account ? (
-            <Link className="phone-account" href="/settings" aria-label={'Settings for ' + account.name}>
-              <span className="avatar" aria-hidden>{account.initials}</span>
+            <Link className="phone-account" href="/settings" aria-label={tr(locale, 'Settings for ' + account.name, 'إعدادات ' + account.name)}>
+              <span className="avatar" aria-hidden><bdi>{account.initials}</bdi></span>
             </Link>
           ) : (
-            <Link className="phone-account phone-sign-in" href="/sign-in">
-              <LogIn size={16} aria-hidden /> Sign in
+            <Link className="phone-account phone-sign-in" href="/sign-in" aria-label={tr(locale, 'Sign in', 'تسجيل الدخول')}>
+              <LogIn className="directional-icon" size={16} aria-hidden /> <span>{tr(locale, 'Sign in', 'دخول')}</span>
             </Link>
           )}
           <details
@@ -86,11 +94,11 @@ export function WorkspaceNav({ showAdmin, showEditor, account }: WorkspaceNavPro
               }
             }}
           >
-            <summary className="icon-button" aria-label="More options"><MoreHorizontal size={22} aria-hidden /></summary>
-            <nav aria-label="More options" className="phone-menu-links">
-              {supportItems.map(({ href, label, icon: Icon }) => (
+            <summary className="icon-button" aria-label={menuLabel}><MoreHorizontal size={22} aria-hidden /></summary>
+            <nav aria-label={menuLabel} className="phone-menu-links">
+              {supportItems.map(({ href, label, ar, icon: Icon }) => (
                 <Link key={href} href={href} onClick={closeMenu} aria-current={pathname === href ? 'page' : undefined}>
-                  <Icon size={19} aria-hidden /><span>{label}</span><ChevronRight size={15} aria-hidden />
+                  <Icon size={19} aria-hidden /><span>{tr(locale, label, ar)}</span><ChevronRight className="directional-icon" size={15} aria-hidden />
                 </Link>
               ))}
             </nav>
@@ -101,18 +109,18 @@ export function WorkspaceNav({ showAdmin, showEditor, account }: WorkspaceNavPro
       <aside className="sidebar">
         <div className="sidebar-content">
           <Brand />
-          <nav aria-label="Main navigation" className="workspace-navigation">
+          <nav aria-label={navigationLabel} className="workspace-navigation">
             <div>
-              {mainItems.map(({ href, label, icon: Icon }) => (
+              {mainItems.map(({ href, label, ar, icon: Icon }) => (
                 <Link key={href} href={href} className="nav-link" aria-current={isCurrent(href) ? 'page' : undefined}>
-                  <Icon size={20} strokeWidth={1.9} aria-hidden /><span>{label === 'Home' ? 'Dashboard' : label}</span>
+                  <Icon size={20} strokeWidth={1.9} aria-hidden /><span>{tr(locale, label === 'Home' ? 'Dashboard' : label, label === 'Home' ? 'لوحة العافية' : ar)}</span>
                 </Link>
               ))}
             </div>
             <div className="secondary-nav">
-              {supportItems.map(({ href, label, icon: Icon }) => (
+              {supportItems.map(({ href, label, ar, icon: Icon }) => (
                 <Link key={href} href={href} className="nav-link" aria-current={isCurrent(href) ? 'page' : undefined}>
-                  <Icon size={19} strokeWidth={1.9} aria-hidden /><span>{label}</span>
+                  <Icon size={19} strokeWidth={1.9} aria-hidden /><span>{tr(locale, label, ar)}</span>
                 </Link>
               ))}
             </div>
@@ -120,11 +128,11 @@ export function WorkspaceNav({ showAdmin, showEditor, account }: WorkspaceNavPro
         </div>
       </aside>
 
-      <nav className="phone-dock" aria-label="Main navigation">
-        {mainItems.map(({ href, label, icon: Icon }) => (
+      <nav className="phone-dock" aria-label={navigationLabel}>
+        {mainItems.map(({ href, label, ar, icon: Icon }) => (
           <Link key={href} href={href} className="dock-link" aria-current={isCurrent(href) ? 'page' : undefined}>
             <span className="dock-icon"><Icon size={21} strokeWidth={1.9} aria-hidden /></span>
-            <span>{label}</span>
+            <span>{tr(locale, label, ar)}</span>
           </Link>
         ))}
       </nav>

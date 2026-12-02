@@ -2,6 +2,8 @@
 
 import { Bell, ChevronDown, Droplet, GlassWater, History, Pencil, Plus, Settings2, Trash2, Undo2 } from "lucide-react";
 import { useEffect, useRef, useState, useTransition, type FormEvent } from "react";
+import { localeTag, tr, type Locale } from "@/lib/locale";
+import { useLocale } from "@/lib/locale/context";
 import {
   deleteWater,
   logWater,
@@ -12,22 +14,45 @@ import {
   updateWaterUnit,
 } from "./actions";
 import { localDay } from "../day";
-import { asDisplayAmount, isWithinReminderHours, reminderIntervals, waterLabel, type WaterSnapshot, type WaterUnit } from "./model";
+import { asDisplayAmount, isWithinReminderHours, normalizeAmountInput, reminderIntervals, waterLabel, waterUnitLabel, type WaterSnapshot, type WaterUnit } from "./model";
 import styles from "../activities.module.css";
 
-type Result = { snapshot?: WaterSnapshot; error?: string };
-type FeedbackArea = "overview" | "log" | "preferences" | "history";
-type Feedback = { area: FeedbackArea; message: string; error?: boolean };
+const feedbackMessages = {
+  invalidAmount: ["Enter a valid amount between 1 and 10,000 mL (about 338 fl oz).", "أدخل كمية صحيحة بين ١ و١٠٬٠٠٠ مل، أي نحو ٣٣٨ أونصة سائلة."],
+  refreshEntry: ["This entry is unavailable. Refresh your history to continue.", "هذا الإدخال غير متاح. حدّث السجلّ للمتابعة."],
+  missingEntry: ["This entry is unavailable.", "هذا الإدخال غير متاح."],
+  invalidTarget: ["Enter a valid target or choose Remove target.", "أدخل هدفًا صالحًا أو اختر إزالة الهدف."],
+  invalidUnit: ["Choose milliliters or fluid ounces.", "اختر الملليلتر أو الأونصة السائلة."],
+  invalidReminder: ["Choose a reminder interval and two different working hours.", "اختر فاصلًا للتذكير ووقتَين مختلفَين لبدء العمل وانتهائه."],
+  save: ["The tracker could not save your change.", "تعذّر حفظ التغيير."],
+  connection: ["The tracker could not connect. Please try again.", "تعذّر الاتصال. حاول مجدّدًا."],
+  targetSaved: ["Personal target saved.", "تمّ حفظ هدفك الشخصي."],
+  undone: ["Last entry undone.", "تمّ التراجع عن آخر إدخال."],
+  unitsUpdated: ["Display units updated.", "تمّ تحديث وحدة القياس."],
+  targetRemoved: ["Personal target removed.", "تمّت إزالة هدفك الشخصي."],
+  remindersEnabled: ["Water reminders enabled.", "تمّ تفعيل تذكيرات شرب الماء."],
+  remindersPaused: ["Water reminders paused.", "تمّ إيقاف تذكيرات شرب الماء."],
+  entryUpdated: ["Entry updated.", "تمّ تحديث الإدخال."],
+  entryRemoved: ["Entry removed.", "تمّت إزالة الإدخال."],
+} as const;
 
-function describeDay(day: string, today: string) {
-  if (day === today) return "Today";
-  return new Intl.DateTimeFormat("en-US", {
+type FeedbackKey = keyof typeof feedbackMessages;
+type FeedbackMessage = FeedbackKey | { amount: number; unit: WaterUnit };
+type Result = { snapshot?: WaterSnapshot; error?: FeedbackKey };
+type FeedbackArea = "overview" | "log" | "preferences" | "history";
+type Feedback = { area: FeedbackArea; message: FeedbackMessage; error?: boolean };
+
+function describeDay(day: string, today: string, locale: Locale) {
+  if (day === today) return tr(locale, "Today", "اليوم");
+  return new Intl.DateTimeFormat(localeTag(locale), {
     dateStyle: "medium",
     timeZone: "UTC",
   }).format(new Date(`${day}T12:00:00Z`));
 }
 
 export function WaterTracker({ initial, timeZone }: { initial: WaterSnapshot; timeZone: string }) {
+  const locale = useLocale();
+  const localeName = localeTag(locale);
   const [snapshot, setSnapshot] = useState(initial);
   const [day, setDay] = useState(initial.today);
   const [editing, setEditing] = useState<string | null>(null);
@@ -46,7 +71,11 @@ export function WaterTracker({ initial, timeZone }: { initial: WaterSnapshot; ti
   const inFlight = useRef(false);
   const mutationVersion = useRef(0);
   const attempt = useRef<{ amount: number; unit: WaterUnit; requestId: string } | null>(null);
-  const unitLabel = snapshot.unit === "oz" ? "fl oz" : "mL";
+  const unitLabel = waterUnitLabel(snapshot.unit, locale);
+  const durationLabel = new Intl.NumberFormat(localeName, { style: "unit", unit: "minute", unitDisplay: "short" });
+  const amountInput = locale === "ar"
+    ? { type: "text", pattern: "[0-9]*[.]?[0-9]+" }
+    : { type: "number", min: snapshot.unit === "oz" ? .1 : 1, step: "any" };
   const amounts = snapshot.unit === "oz" ? [4, 8, 16] : [150, 250, 500];
   const days = [...new Set([snapshot.today, ...snapshot.entries.map((entry) => entry.localDay)])].sort().reverse();
   const selectedDay = days.includes(day) ? day : snapshot.today;
@@ -111,7 +140,7 @@ export function WaterTracker({ initial, timeZone }: { initial: WaterSnapshot; ti
 
   function run(
     action: () => Promise<Result>,
-    message: string,
+    message: FeedbackMessage,
     { area = "log", after }: { area?: FeedbackArea; after?: (next: WaterSnapshot) => void } = {},
   ) {
     if (inFlight.current) return;
@@ -124,7 +153,7 @@ export function WaterTracker({ initial, timeZone }: { initial: WaterSnapshot; ti
         const result = await action();
         const next = result.snapshot;
         if (!next) {
-          setFeedback({ area, error: true, message: result.error ?? "The tracker could not save your change." });
+          setFeedback({ area, error: true, message: result.error ?? "save" });
           return;
         }
         setDay((previous) => previous === snapshot.today ? next.today : previous);
@@ -132,7 +161,7 @@ export function WaterTracker({ initial, timeZone }: { initial: WaterSnapshot; ti
         after?.(next);
         setFeedback({ area, message });
       } catch {
-        setFeedback({ area, error: true, message: "The tracker could not connect. Please try again." });
+        setFeedback({ area, error: true, message: "connection" });
       } finally {
         inFlight.current = false;
       }
@@ -141,10 +170,20 @@ export function WaterTracker({ initial, timeZone }: { initial: WaterSnapshot; ti
 
   function feedbackFor(area: FeedbackArea) {
     const current = feedback?.area === area ? feedback : null;
+    let message = "";
+    if (current) {
+      if (typeof current.message === "string") {
+        const [english, arabic] = feedbackMessages[current.message];
+        message = tr(locale, english, arabic);
+      } else {
+        const amount = `${current.message.amount.toLocaleString(localeName)} ${waterUnitLabel(current.message.unit, locale)}`;
+        message = tr(locale, `Logged ${amount}.`, `تمّ تسجيل ${amount}.`);
+      }
+    }
     return (
       <div className={styles.feedback}>
-        <p className={styles.status} role="status">{current && !current.error ? current.message : ""}</p>
-        <p className={styles.error} role="alert">{current?.error ? current.message : ""}</p>
+        <p className={styles.status} role="status">{!current?.error ? message : ""}</p>
+        <p className={styles.error} role="alert">{current?.error ? message : ""}</p>
       </div>
     );
   }
@@ -156,7 +195,7 @@ export function WaterTracker({ initial, timeZone }: { initial: WaterSnapshot; ti
       attempt.current = { amount, unit, requestId: crypto.randomUUID() };
     }
     const { requestId } = attempt.current;
-    run(() => logWater(amount, unit, requestId), `Logged ${amount} ${unitLabel}.`, {
+    run(() => logWater(amount, unit, requestId), { amount, unit }, {
       after: (next) => {
         attempt.current = null;
         setReminderVisible(false);
@@ -174,29 +213,29 @@ export function WaterTracker({ initial, timeZone }: { initial: WaterSnapshot; ti
   function saveTarget(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (snapshot.targetML !== null && Number(targetAmount) === asDisplayAmount(snapshot.targetML, snapshot.unit)) return;
-    run(() => updateWaterTarget(Number(targetAmount), snapshot.unit), "Personal target saved.", { area: "preferences" });
+    run(() => updateWaterTarget(Number(targetAmount), snapshot.unit), "targetSaved", { area: "preferences" });
   }
 
   return (
     <div className={styles.trackerContent}>
       {reminder && reminderVisible && (
         <div className={styles.waterReminder}>
-          <p role="status"><Bell aria-hidden="true" size={18} /> Time for a water break?</p>
-          <button type="button" className={styles.textButton} onClick={() => setReminderVisible(false)}>Dismiss</button>
+          <p role="status"><Bell aria-hidden="true" size={18} /> {tr(locale, "Time for a water break?", "حان وقت شرب الماء؟")}</p>
+          <button type="button" className={styles.textButton} onClick={() => setReminderVisible(false)}>{tr(locale, "Dismiss", "إغلاق")}</button>
         </div>
       )}
       <div className={styles.trackerGrid}>
         <section className={styles.todayCard} aria-labelledby="water-today">
           <div className={styles.todayHeading}>
-            <h2 id="water-today">Today’s water</h2>
+            <h2 id="water-today">{tr(locale, "Today’s water", "ما شربته اليوم")}</h2>
             <span className={styles.todayIcon}><Droplet aria-hidden="true" size={26} strokeWidth={1.5} /></span>
           </div>
-          <p className={styles.waterTotal}>
-            <strong>{waterLabel(snapshot.todayML, snapshot.unit)}</strong>
-            <span>{snapshot.targetML ? `of ${waterLabel(snapshot.targetML, snapshot.unit)}` : "logged"}</span>
+          <p className={styles.waterTotal} data-unit={snapshot.unit}>
+            <strong>{waterLabel(snapshot.todayML, snapshot.unit, locale)}</strong>
+            <span>{snapshot.targetML ? tr(locale, "of", "من أصل") + " " + waterLabel(snapshot.targetML, snapshot.unit, locale) : tr(locale, "logged", "تمّ تسجيلها")}</span>
           </p>
           {snapshot.targetML && (
-            <progress className={styles.waterProgress} value={percentage} max={100} aria-label="Progress toward personal water target" />
+            <progress className={styles.waterProgress} value={percentage} max={100} aria-label={tr(locale, "Progress toward personal water target", "التقدّم نحو هدفك لشرب الماء")} />
           )}
           <div className={styles.waterOverviewActions}>
             {latest && (
@@ -204,9 +243,9 @@ export function WaterTracker({ initial, timeZone }: { initial: WaterSnapshot; ti
                 className={styles.undo}
                 type="button"
                 disabled={pending}
-                onClick={() => run(() => deleteWater(latest.id), "Last entry undone.", { area: "overview" })}
+                onClick={() => run(() => deleteWater(latest.id), "undone", { area: "overview" })}
               >
-                <Undo2 size={16} aria-hidden="true" /> Undo last entry
+                <Undo2 size={16} aria-hidden="true" /> {tr(locale, "Undo last entry", "تراجع عن آخر إدخال")}
               </button>
             )}
             {snapshot.targetML === null && (
@@ -217,7 +256,7 @@ export function WaterTracker({ initial, timeZone }: { initial: WaterSnapshot; ti
                   if (preferences.current) preferences.current.open = true;
                   targetInput.current?.focus();
                 }}
-              >Set a target</button>
+              >{tr(locale, "Set a target", "حدّد هدفًا")}</button>
             )}
           </div>
           {feedbackFor("overview")}
@@ -226,23 +265,23 @@ export function WaterTracker({ initial, timeZone }: { initial: WaterSnapshot; ti
         <section className={styles.panel} aria-labelledby="water-log">
           <div className={styles.panelHeading}>
             <GlassWater aria-hidden="true" size={20} />
-            <h2 id="water-log">Log a drink</h2>
+            <h2 id="water-log">{tr(locale, "Log a drink", "تسجيل مشروب")}</h2>
           </div>
 
-          <div className={styles.quickGrid} role="group" aria-label="Quick amounts">
+          <div className={styles.quickGrid} role="group" aria-label={tr(locale, "Quick amounts", "كميات سريعة")}>
             {amounts.map((amount) => (
               <button key={amount} className={styles.quickButton} type="button" disabled={pending} onClick={() => addAmount(amount)}>
-                <Plus aria-hidden="true" size={16} /> <span>{amount} {unitLabel}</span>
+                <Plus aria-hidden="true" size={16} /> <span>{amount.toLocaleString(localeName)} {unitLabel}</span>
               </button>
             ))}
           </div>
 
           <form className={styles.inlineForm} onSubmit={saveCustom}>
             <label>
-              Custom amount ({unitLabel})
-              <input type="number" required min={snapshot.unit === "oz" ? .1 : 1} step="any" inputMode="decimal" value={customAmount} onChange={(event) => setCustomAmount(event.target.value)} />
+              {tr(locale, "Custom amount", "كمية مخصّصة")} ({unitLabel})
+              <input {...amountInput} dir="ltr" required inputMode="decimal" value={customAmount} onChange={(event) => setCustomAmount(normalizeAmountInput(event.target.value))} />
             </label>
-            <button className={styles.primaryButton} type="submit" disabled={pending}>Add drink</button>
+            <button className={styles.primaryButton} type="submit" disabled={pending}>{tr(locale, "Add drink", "إضافة مشروب")}</button>
           </form>
           {feedbackFor("log")}
         </section>
@@ -250,26 +289,26 @@ export function WaterTracker({ initial, timeZone }: { initial: WaterSnapshot; ti
         <details className={styles.preferencesPanel} ref={preferences}>
           <summary>
             <Settings2 size={19} aria-hidden="true" />
-            <span>Tracker preferences</span>
+            <span>{tr(locale, "Tracker preferences", "إعدادات المتتبّع")}</span>
             <ChevronDown size={17} aria-hidden="true" />
           </summary>
           <div className={styles.preferences}>
             <form className={styles.inlineForm} onSubmit={saveTarget}>
               <label>
-                Personal target ({unitLabel})
-                <input ref={targetInput} type="number" required min={snapshot.unit === "oz" ? .1 : 1} step="any" inputMode="decimal" value={targetAmount} onChange={(event) => setTargetAmount(event.target.value)} />
+                {tr(locale, "Personal target", "الهدف الشخصي")} ({unitLabel})
+                <input ref={targetInput} {...amountInput} dir="ltr" required inputMode="decimal" value={targetAmount} onChange={(event) => setTargetAmount(normalizeAmountInput(event.target.value))} />
               </label>
-              <button className={styles.secondaryButton} type="submit" disabled={pending}>Save target</button>
+              <button className={styles.secondaryButton} type="submit" disabled={pending}>{tr(locale, "Save target", "حفظ الهدف")}</button>
             </form>
             <div className={styles.preferenceFooter}>
               <label className={styles.unitLabel}>
-                Units
+                {tr(locale, "Units", "وحدة القياس")}
                 <select
                   value={snapshot.unit}
                   disabled={pending}
                   onChange={(event) => {
                     const unit = event.target.value as WaterUnit;
-                    run(() => updateWaterUnit(unit), "Display units updated.", {
+                    run(() => updateWaterUnit(unit), "unitsUpdated", {
                       area: "preferences",
                       after: (next) => {
                         setTargetAmount(next.targetML ? String(asDisplayAmount(next.targetML, next.unit)) : "");
@@ -279,8 +318,8 @@ export function WaterTracker({ initial, timeZone }: { initial: WaterSnapshot; ti
                     });
                   }}
                 >
-                  <option value="ml">mL</option>
-                  <option value="oz">fl oz</option>
+                  <option value="ml">{waterUnitLabel("ml", locale)}</option>
+                  <option value="oz">{waterUnitLabel("oz", locale)}</option>
                 </select>
               </label>
               {snapshot.targetML !== null && (
@@ -288,46 +327,46 @@ export function WaterTracker({ initial, timeZone }: { initial: WaterSnapshot; ti
                   className={styles.textButton}
                   type="button"
                   disabled={pending}
-                  onClick={() => run(() => updateWaterTarget(null, snapshot.unit), "Personal target removed.", {
+                  onClick={() => run(() => updateWaterTarget(null, snapshot.unit), "targetRemoved", {
                     area: "preferences",
                     after: () => setTargetAmount(""),
                   })}
-                >Remove target</button>
+                >{tr(locale, "Remove target", "إزالة الهدف")}</button>
               )}
             </div>
             <details className={styles.reminderSettings}>
-              <summary>Water reminders {reminder ? "· On" : ""}</summary>
-              <p>Show a reminder during your working hours while this tracker is open.</p>
+              <summary><ChevronDown size={16} aria-hidden="true" />{tr(locale, "Water reminders", "تذكيرات شرب الماء")} {reminder ? tr(locale, "· On", "· مفعّلة") : ""}</summary>
+              <p>{tr(locale, "Show a reminder during your working hours while this tracker is open.", "تظهر التذكيرات خلال ساعات عملك ما دامت هذه الصفحة مفتوحة.")}</p>
               <form
                 className={styles.reminderForm}
                 onSubmit={(event) => {
                   event.preventDefault();
-                  run(() => updateWaterReminder({ intervalMinutes, startTime, endTime }), "Water reminders enabled.", {
+                  run(() => updateWaterReminder({ intervalMinutes, startTime, endTime }), "remindersEnabled", {
                     area: "preferences",
                     after: () => setReminderVisible(false),
                   });
                 }}
               >
                 <label>
-                  Remind every
+                  {tr(locale, "Remind every", "ذكّرني كلّ")}
                   <select value={intervalMinutes} onChange={(event) => setIntervalMinutes(Number(event.target.value))}>
-                    {reminderIntervals.map((minutes) => <option key={minutes} value={minutes}>{minutes} min</option>)}
+                    {reminderIntervals.map((minutes) => <option key={minutes} value={minutes}>{durationLabel.format(minutes)}</option>)}
                   </select>
                 </label>
-                <label>From <input type="time" required value={startTime} onChange={(event) => setStartTime(event.target.value)} /></label>
-                <label>Until <input type="time" required value={endTime} onChange={(event) => setEndTime(event.target.value)} /></label>
+                <label>{tr(locale, "From", "من")} <input type="time" dir="ltr" required value={startTime} onChange={(event) => setStartTime(event.target.value)} /></label>
+                <label>{tr(locale, "Until", "حتى")} <input type="time" dir="ltr" required value={endTime} onChange={(event) => setEndTime(event.target.value)} /></label>
                 <div className={styles.reminderActions}>
-                  <button type="submit" className={styles.secondaryButton} disabled={pending}>Save reminders</button>
+                  <button type="submit" className={styles.secondaryButton} disabled={pending}>{tr(locale, "Save reminders", "حفظ التذكيرات")}</button>
                   {reminder && (
                     <button
                       type="button"
                       className={styles.textButton}
                       disabled={pending}
-                      onClick={() => run(() => updateWaterReminder(null), "Water reminders paused.", {
+                      onClick={() => run(() => updateWaterReminder(null), "remindersPaused", {
                         area: "preferences",
                         after: () => setReminderVisible(false),
                       })}
-                    >Pause reminders</button>
+                    >{tr(locale, "Pause reminders", "إيقاف التذكيرات")}</button>
                   )}
                 </div>
               </form>
@@ -340,27 +379,27 @@ export function WaterTracker({ initial, timeZone }: { initial: WaterSnapshot; ti
           <div className={styles.historyHeading}>
             <div className={styles.panelHeading}>
               <History size={20} aria-hidden="true" />
-              <h2 id="water-history">Drink history</h2>
+              <h2 id="water-history">{tr(locale, "Drink history", "سجلّ المشروبات")}</h2>
             </div>
             <label className={styles.historyFilter}>
-              <span>Day</span>
+              <span>{tr(locale, "Day", "التاريخ")}</span>
               <select value={selectedDay} onChange={(event) => { setDay(event.target.value); setEditing(null); }}>
-                {days.map((item) => <option key={item} value={item}>{describeDay(item, snapshot.today)}</option>)}
+                {days.map((item) => <option key={item} value={item}>{describeDay(item, snapshot.today, locale)}</option>)}
               </select>
             </label>
           </div>
           {feedbackFor("history")}
           {entries.length ? (
             <>
-              <p className={styles.historyTotal}>{waterLabel(total, snapshot.unit)} recorded</p>
+              <p className={styles.historyTotal}>{waterLabel(total, snapshot.unit, locale)} {tr(locale, "recorded", "تمّ تسجيلها")}</p>
               <ul className={styles.historyList}>
                 {entries.map((entry) => (
                   <li key={entry.id}>
                     <span className={styles.historyIcon}><Droplet size={18} aria-hidden="true" /></span>
                     <div className={styles.historyAmount}>
-                      <strong>{waterLabel(entry.amountML, snapshot.unit)}</strong>
+                      <strong>{waterLabel(entry.amountML, snapshot.unit, locale)}</strong>
                       <time dateTime={entry.loggedAt} title={entry.timeZone}>
-                        {new Intl.DateTimeFormat("en-US", { timeStyle: "short", timeZone: entry.timeZone }).format(new Date(entry.loggedAt))}
+                        {new Intl.DateTimeFormat(localeName, { timeStyle: "short", timeZone: entry.timeZone }).format(new Date(entry.loggedAt))}
                       </time>
                     </div>
                     {editing === entry.id ? (
@@ -372,34 +411,34 @@ export function WaterTracker({ initial, timeZone }: { initial: WaterSnapshot; ti
                             setEditing(null);
                             return;
                           }
-                          run(() => updateWater(entry.id, Number(editAmount), snapshot.unit), "Entry updated.", {
+                          run(() => updateWater(entry.id, Number(editAmount), snapshot.unit), "entryUpdated", {
                             area: "history",
                             after: () => setEditing(null),
                           });
                         }}
                       >
                         <label>
-                          Amount ({unitLabel})
-                          <input ref={entryInput} type="number" min={snapshot.unit === "oz" ? .1 : 1} step="any" inputMode="decimal" required value={editAmount} onChange={(event) => setEditAmount(event.target.value)} />
+                          {tr(locale, "Amount", "الكمية")} ({unitLabel})
+                          <input ref={entryInput} {...amountInput} dir="ltr" inputMode="decimal" required value={editAmount} onChange={(event) => setEditAmount(normalizeAmountInput(event.target.value))} />
                         </label>
-                        <button className={styles.secondaryButton} type="submit" disabled={pending}>Save</button>
-                        <button className={styles.textButton} type="button" onClick={() => setEditing(null)}>Cancel</button>
+                        <button className={styles.secondaryButton} type="submit" disabled={pending}>{tr(locale, "Save", "حفظ")}</button>
+                        <button className={styles.textButton} type="button" onClick={() => setEditing(null)}>{tr(locale, "Cancel", "إلغاء")}</button>
                       </form>
                     ) : (
                       <div className={styles.historyActions}>
                         <button
                           className={styles.iconButton}
-                          aria-label={`Edit drink of ${waterLabel(entry.amountML, snapshot.unit)}`}
+                          aria-label={tr(locale, "Edit drink of", "عدّل المشروب بكمية") + " " + waterLabel(entry.amountML, snapshot.unit, locale)}
                           type="button"
                           disabled={pending}
                           onClick={() => { setEditing(entry.id); setEditAmount(String(asDisplayAmount(entry.amountML, snapshot.unit))); }}
                         ><Pencil size={17} aria-hidden="true" /></button>
                         <button
                           className={styles.iconButton}
-                          aria-label={`Delete drink of ${waterLabel(entry.amountML, snapshot.unit)}`}
+                          aria-label={tr(locale, "Delete drink of", "احذف المشروب بكمية") + " " + waterLabel(entry.amountML, snapshot.unit, locale)}
                           type="button"
                           disabled={pending}
-                          onClick={() => run(() => deleteWater(entry.id), "Entry removed.", { area: "history" })}
+                          onClick={() => run(() => deleteWater(entry.id), "entryRemoved", { area: "history" })}
                         ><Trash2 size={17} aria-hidden="true" /></button>
                       </div>
                     )}
@@ -407,7 +446,7 @@ export function WaterTracker({ initial, timeZone }: { initial: WaterSnapshot; ti
                 ))}
               </ul>
             </>
-          ) : <p className={styles.empty}>Your first drink will appear here when you log it.</p>}
+          ) : <p className={styles.empty}>{tr(locale, "Your first drink will appear here when you log it.", "سيظهر أول مشروب هنا بعد تسجيله.")}</p>}
         </section>
       </div>
     </div>
