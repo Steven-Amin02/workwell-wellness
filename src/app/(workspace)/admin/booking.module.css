@@ -1,0 +1,80 @@
+.contacts {
+  margin-bottom: 11px;
+  padding-block: 5px;
+}
+
+.contacts[open] { padding-bottom: 15px; }
+.contacts > p { margin-bottom: 11px; }
+
+.contactList {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.contact {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--campaign-line);
+  border-radius: 14px;
+  background: var(--campaign-tint);
+  overflow-wrap: anywhere;
+}
+
+.contact h3 { margin-block: 2px 4px; }
+.contact p { margin-bottom: 0; }
+
+.category {
+  color: var(--campaign-muted);
+  font-size: .82rem;
+  font-weight: 670;
+}
+
+.contactLinks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.contactLinks a { padding-inline: 9px; white-space: nowrap; }
+
+.form, .formFields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 11px;
+}
+
+.formFields label {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 5px;
+  font-size: .89rem;
+  font-weight: 670;
+}
+
+.formFields select, .formFields input {
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  padding: 9px 10px;
+  border: 1px solid #c9d4c6;
+  border-radius: 10px;
+  background: var(--campaign-surface);
+  color: var(--campaign-ink);
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 400;
+}
+
+.form > p { margin-bottom: 0; }
+
+@container campaign (min-width: 38rem) {
+  .contactList, .formFields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .form > button { justify-self: start; }
+}

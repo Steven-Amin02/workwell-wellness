@@ -1,0 +1,121 @@
+.page {
+  display: grid;
+  gap: 14px;
+  max-width: 670px;
+}
+
+.page > :global(.text-link) {
+  justify-self: start;
+  margin-bottom: -8px;
+}
+
+.heading h1 {
+  margin-bottom: 0;
+}
+
+.session, .form {
+  min-width: 0;
+  border: 1px solid var(--campaign-line);
+  border-radius: 20px;
+  padding: clamp(14px, 3vw, 22px);
+}
+
+.session {
+  background: var(--campaign-tint);
+}
+
+.session h2 {
+  margin-top: 9px;
+  margin-bottom: 7px;
+}
+
+.session p {
+  margin-bottom: 12px;
+}
+
+.form {
+  display: grid;
+  gap: 12px;
+  background: var(--campaign-surface);
+}
+
+.form h2, .form p {
+  margin-bottom: 0;
+}
+
+.account {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
+  padding: 11px 13px;
+  margin: 0;
+  border-radius: 12px;
+  background: var(--campaign-tint);
+}
+
+.account dt {
+  color: var(--campaign-muted);
+  font-size: .81rem;
+  font-weight: 650;
+}
+
+.account dd {
+  margin: 1px 0 0;
+  font-weight: 610;
+  overflow-wrap: anywhere;
+}
+
+.field {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+  font-size: .92rem;
+  font-weight: 680;
+}
+
+.optional {
+  margin-inline-start: 3px;
+  color: var(--campaign-muted);
+  font-size: .8rem;
+  font-weight: 500;
+}
+
+.field select {
+  width: 100%;
+  min-width: 0;
+  min-height: 47px;
+  padding: 8px 31px 8px 11px;
+  border: 1px solid #c0d0c0;
+  border-radius: 11px;
+  appearance: none;
+  background-color: #fdfefb;
+  background-image: linear-gradient(45deg, transparent 50%, var(--campaign-muted) 50%),
+                    linear-gradient(135deg, var(--campaign-muted) 50%, transparent 50%);
+  background-position: calc(100% - 15px) center, calc(100% - 10px) center;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+  color: var(--campaign-ink);
+  font-size: 1rem;
+}
+
+.form .help {
+  margin-top: -6px;
+  color: var(--campaign-muted);
+  font-size: .86rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.form button {
+  margin-top: 3px;
+}
+
+@container campaign (min-width: 27rem) {
+  .account {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .form button {
+    justify-self: start;
+  }
+}

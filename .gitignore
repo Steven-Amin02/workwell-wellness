@@ -1,0 +1,9 @@
+node_modules/
+.next/
+.openai/
+.workwell/
+.env*
+!.env.example
+next-env.d.ts
+*.tsbuildinfo
+*.log
