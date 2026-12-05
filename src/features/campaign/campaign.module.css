@@ -17,8 +17,9 @@
 .page h1 {
   margin-bottom: 10px;
   font-size: clamp(2.125rem, 7vw, 3.75rem);
-  font-weight: 750;
-  line-height: 1.04;
+  font-family: var(--serif);
+  font-weight: 500;
+  line-height: 1.15;
   letter-spacing: -.055em;
   text-wrap: balance;
 }

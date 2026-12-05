@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { LogIn } from 'lucide-react';
 import { LanguageSwitch } from '@/components/language-switch';
-import { WorkspaceNav } from '@/components/workspace-nav';
+import { WorkspaceBreadcrumb, WorkspaceNav } from '@/components/workspace-nav';
 import { tr } from '@/lib/locale';
 import { getLocale } from '@/lib/locale/server';
 import { getUser } from '@/server/auth';
@@ -22,7 +22,7 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
       />
       <div className="app-body">
         <header className="topbar">
-          <span className="topbar-title">{tr(locale, 'Remote Wellness Campaign', 'حملة العافية عن بُعد')}</span>
+          <WorkspaceBreadcrumb />
           <div className="topbar-actions">
             <LanguageSwitch />
             {account ? (
